@@ -11,7 +11,6 @@ def convert_axi4s_unpack_ethernet(hdl):
     valids = Axi4sInterface(8);
     payload = Axi4sInterface(8);
 
-    sfd = Signal(modbv(0)[8:])
     dst = Signal(modbv(0)[48:])
     src = Signal(modbv(0)[48:])
     etherType = Signal(modbv(0)[16:])
@@ -20,7 +19,7 @@ def convert_axi4s_unpack_ethernet(hdl):
     headerReady = Signal(True)
 
 
-    axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk, valids, payload, sfd, dst, src, etherType, headerValid, headerReady)
+    axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk, valids, payload, dst, src, etherType, headerValid, headerReady)
 
     axi4s_unpack_ethernet_inst.convert(hdl=hdl);
 

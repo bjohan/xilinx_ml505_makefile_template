@@ -8,7 +8,6 @@ def axi4s_ethernet_frame_check(reset, clk, i, o, valid, frameLength):
     crcIn = Signal(modbv()[32:])
     crcOut= Signal(modbv()[32:])
     byteCount = Signal(modbv()[16:])
-    first = Signal(True)
     
 
     @always_comb
@@ -55,14 +54,10 @@ def axi4s_ethernet_frame_check(reset, clk, i, o, valid, frameLength):
             o.data.next = i.data
             o.last.next = i.last
             if i.valid:
-                if not first:
-                    csum.next = crcOut
-                    byteCount.next = byteCount+1
-                else:
-                    first.next = False
+                csum.next = crcOut
+                byteCount.next = byteCount+1
             if i.last:
                 csum.next = 0xFFFFFFFF
-                first.next = True
                 byteCount.next = 0
                 if byteCount > 3:
                     frameLength.next = byteCount-3

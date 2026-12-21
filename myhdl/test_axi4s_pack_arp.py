@@ -14,11 +14,12 @@ def load_phy_capture(fn):
 
 # Noise, then a captured broadcast ARP request
 capture_data, capture_dv = load_phy_capture("tbdata/arp_request.bin")
+capture_dv[capture_dv.index(1)] = 0     # the SFD is stripped before these components
 test_data =  [0xA0, 0xA1, 0xA2, 0xA3, 0xB0, 0xB1, 0xB2, 0xB3, 0xC0, 0xC1, 0xC2, 0xC3, 0xaa, 0xbb, 0xcc] + capture_data
 test_valid = [1,    0,    1,    1,    1,    0,    0,    1,    1,    1,    1,    0,    0,    0,    0   ] + capture_dv
 
 # pack_arp should regenerate the 28 ARP bytes of the captured frame,
-# which follow the SFD (1 byte) and the ethernet header (14 bytes)
+# which follow the SFD (1 byte, not passed on) and the ethernet header (14 bytes)
 arp_bytes = capture_data[15:43]
 arp_last = [0]*27 + [1]
 arp_delay = [0]*28
@@ -37,7 +38,6 @@ def test_axi4s_pack_arp():
     arpGenerated = Axi4sInterface(8)
 
     #Ethernet frame signals
-    sfd = Signal(modbv(0)[8:])
     dst = Signal(modbv(0)[48:])
     src = Signal(modbv(0)[48:])
     etherType = Signal(modbv(0)[16:])
@@ -62,7 +62,7 @@ def test_axi4s_pack_arp():
         packetLength)
     axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk,
         receivedFrames, ethernetPayload,
-        sfd, dst, src, etherType,
+        dst, src, etherType,
         ethernetHeaderValid, ethernetHeaderReady)
     axi4s_unpack_arp_inst = axi4s_unpack_arp(reset, clk,
         ethernetPayload, arpPayload,

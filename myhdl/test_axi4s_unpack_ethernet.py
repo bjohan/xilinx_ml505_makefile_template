@@ -21,17 +21,21 @@ def load_binary_ethernet_file(fn):
     test_valid= [1]
     tbdat = open(fn, 'rb')
     dat = tbdat.read()
+    dvPrev = 0
     for i in range(len(dat)>>1):
         a = struct.unpack("H", dat[i*2:i*2+2])[0]
         valid = (a & 0x80) >> 7
         data = a >> 8
+        if valid and not dvPrev and data == 0xD5:
+            valid = 0           # the SFD is stripped before these components
+        dvPrev = (a & 0x80) >> 7
         test_data.append(data)
-        if valid:
-            read_data.append(data)
-        read_delay.append(0)
         if test_valid[-1] == 1 and valid == 0:
             read_last[-1]=1
-        read_last.append(0)
+        if valid:                   # one read entry per valid byte
+            read_data.append(data)
+            read_delay.append(0)
+            read_last.append(0)
         test_valid.append(valid)
     return test_data[1:], read_data[1:], read_last[1:], read_delay[1:], test_valid[1:]
 
@@ -41,10 +45,10 @@ for i in range(1):
     td, rd, l, d, v = load_binary_ethernet_file("tbdata/arp_request.bin")
     print("Length of test data", len(rd))
     test_data+=td
-    read_data+=rd[15:-4]
-    read_last+=l[15:len(rd[:-4])]
+    read_data+=rd[14:-4]
+    read_last+=l[14:len(rd[:-4])]
     read_last[-1]=1
-    read_delay+=d[15:-4]
+    read_delay+=d[14:-4]
     test_valid+=v
 print(len(read_data), read_data)
 print(len(read_last), read_last)
@@ -59,7 +63,6 @@ def test_axi4s_unpack_ethernet():
     valids = Axi4sInterface(8);
     payload = Axi4sInterface(8);
 
-    sfd = Signal(modbv(0)[8:])
     dst = Signal(modbv(0)[48:])
     src = Signal(modbv(0)[48:])
     etherType = Signal(modbv(0)[16:])
@@ -69,7 +72,7 @@ def test_axi4s_unpack_ethernet():
 
     packetLength = Signal(intbv(0)[16:])
     axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk, rxdata, rx_dv, valids, packetLength)
-    axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk, valids, payload, sfd, dst, src, etherType, headerValid, headerReady)
+    axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk, valids, payload, dst, src, etherType, headerValid, headerReady)
     
     @always(delay(10))
     def clkgen():

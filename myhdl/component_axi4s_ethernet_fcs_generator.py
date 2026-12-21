@@ -5,13 +5,12 @@ from component_axi4s_skidbuf import axi4s_skidbuf
 
 
 #WARNING, does not work for short packets. Intended to be used with ethernet frames which are 64 bytes or longer
-#The CRC is computed on the words the skid buffer takes; the first word (SFD) is skipped.
+#The CRC is computed on the words the skid buffer takes.
 @block
 def axi4s_ethernet_fcs_generator(reset, clk, i, o, fcs):
     csum = Signal(modbv(0xFFFFFFFF)[32:])
     crcIn = Signal(modbv()[32:])
     crcOut= Signal(modbv()[32:])
-    first = Signal(True)
     
     ii = Axi4sInterface(8)          # copy of i; VHDL cannot read the out port i.ready
     transfer = Signal(False)
@@ -64,13 +63,9 @@ def axi4s_ethernet_fcs_generator(reset, clk, i, o, fcs):
     @always_seq(clk.posedge, reset=reset)
     def logic():
         if transfer:
-            if first:
-                first.next = False
-            else:
-                csum.next = crcOut
+            csum.next = crcOut
             if ii.last:
                 fcs.next = ~crcOut
                 csum.next = 0xFFFFFFFF
-                first.next = True
 
     return crc_logic, in_copy, logic, axi4s_skidbuf_inst

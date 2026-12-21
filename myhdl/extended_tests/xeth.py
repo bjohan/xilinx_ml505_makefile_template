@@ -1,5 +1,6 @@
-# Ethernet helpers for the extended tests. Frames start with the SFD (the PHY strips
-# the preamble) and end with the FCS, zlib's CRC-32 sent lowest byte first.
+# Ethernet helpers for the extended tests. Frames start with the destination MAC (the
+# preamble and SFD are stripped at the PHY edge) and end with the FCS, zlib's CRC-32
+# sent lowest byte first.
 import struct, zlib
 from myhdl import block, always_comb
 
@@ -13,12 +14,12 @@ def le(value, n):
     return list(value.to_bytes(n, 'little'))
 
 def random_frame(rnd, min_payload=46, max_payload=120, bad=False):
-    """SFD, dst, src, ethertype, payload, FCS. bad: one FCS bit flipped."""
+    """dst, src, ethertype, payload, FCS. bad: one FCS bit flipped."""
     body = [rnd.randint(0, 255) for _ in range(14 + rnd.randint(min_payload, max_payload))]
     f = fcs(body)
     if bad:
         f[rnd.randint(0, 3)] ^= 1 << rnd.randint(0, 7)
-    return [SFD] + body + f
+    return body + f
 
 @block
 def gmii(i, rxdata, rx_dv):

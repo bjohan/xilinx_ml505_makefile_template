@@ -3,8 +3,8 @@ import xtb, xeth
 from myhdl import block, Signal, intbv
 from component_axi4s_receive_ethernet import axi4s_receive_ethernet
 
-# GMII frames (SFD .. FCS) with good and bad FCS arrive 12 cycles apart. Good frames
-# come out as SFD and frame without FCS; bad frames are dropped.
+# Frames (dst .. FCS) with good and bad FCS arrive 12 cycles apart. Good frames come
+# out without FCS; bad frames are dropped.
 @block
 def bench(reset, clk, i, o):
     rxdata, rx_dv = Signal(intbv(0)[8:]), Signal(False)

@@ -8,11 +8,11 @@ from component_axi4s_appender import axi4s_appender
 from component_axi4s_head_unpacker import axi4s_head_unpacker
 
 @block
-def axi4s_pack_ethernet(reset, clk, i, o, sfd, dst, src, valid, ready):
+def axi4s_pack_ethernet(reset, clk, i, o, dst, src, valid, ready):
 #ethertype comes in stream
    
     numWords = Signal(intbv(0)[16:])
-    header = Signal(modbv(0)[8*(1+2*6+2):])
+    header = Signal(modbv(0)[8*(2*6+2):])
     etherType = Signal(modbv(0)[16:]);
     etherTyper = Signal(modbv(0)[16:]);
     etherTypeValid = Signal(False)
@@ -35,10 +35,9 @@ def axi4s_pack_ethernet(reset, clk, i, o, sfd, dst, src, valid, ready):
 
     @always_comb
     def comb():
-        header.next[8:0] = sfd
-        header.next[56:8] = dst
-        header.next[104:56] = src
-        header.next[120:104] = etherTyper
+        header.next[48:0] = dst
+        header.next[96:48] = src
+        header.next[112:96] = etherTyper
 
     @always_seq(clk.posedge, reset=reset)
     def logic():
