@@ -7,6 +7,7 @@ from component_function_mdio_interface import function_mdio_interface
 from component_function_gpio import function_gpio
 from component_function_lcd_display import function_lcd_display
 from component_function_xadc import function_xadc
+from component_function_stream import function_stream
 from interface_axi4s import Axi4sInterface
 
 
@@ -25,6 +26,7 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
     funcaddr4= 0x07
     funcaddr5= 0x09
     funcaddr6= 0x0B
+    funcaddr7= 0x0D
     #debug0 = Signal(modbv(0)[73:0])
     debug1 = Signal(modbv(0)[4:]) 
 
@@ -60,6 +62,12 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
 
     i_xadc0 = Axi4sInterface(8);
     o_xadc0 = Axi4sInterface(8);
+
+    i_xadc0_to_stream0 = Axi4sInterface(8);
+    o_xadc0_to_stream0 = Axi4sInterface(8);
+
+    i_stream0 = Axi4sInterface(8);
+    o_stream0 = Axi4sInterface(8);
     
     through = Axi4sInterface(8);
  
@@ -78,8 +86,11 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
     axi4s_address_branch_inst5 = axi4s_address_branch(reset, clk, o_gpio0_to_lcd0, i_gpio0_to_lcd0, i_lcd0, o_lcd0, funcaddr5, i_lcd0_to_xadc0, o_lcd0_to_xadc0)
     lcd_inst0 = function_lcd_display(reset, clk, i_lcd0, o_lcd0, lcd_data, lcd_e, lcd_rs)
 
-    axi4s_address_branch_inst6 = axi4s_address_branch(reset, clk, o_lcd0_to_xadc0, i_lcd0_to_xadc0, i_xadc0, o_xadc0, funcaddr6, through, through)
+    axi4s_address_branch_inst6 = axi4s_address_branch(reset, clk, o_lcd0_to_xadc0, i_lcd0_to_xadc0, i_xadc0, o_xadc0, funcaddr6, i_xadc0_to_stream0, o_xadc0_to_stream0)
     xadc_inst0 = function_xadc(reset, clk, i_xadc0, o_xadc0, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy)
+
+    axi4s_address_branch_inst7 = axi4s_address_branch(reset, clk, o_xadc0_to_stream0, i_xadc0_to_stream0, i_stream0, o_stream0, funcaddr7, through, through)
+    stream_inst0 = function_stream(reset, clk, i_stream0, o_stream0)
 
     @always_comb
     def comb():
@@ -96,4 +107,4 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
         #debug0.next=debug0+1
         #debug1.next=debug1+1
 
-    return axi4s_address_branch_inst, debug_core_inst0, axi4s_address_branch_inst2, debug_core_inst1, axi4s_address_branch_inst3, mdio_interface_inst0, axi4s_address_branch_inst4, gpio_inst0, axi4s_address_branch_inst5, lcd_inst0, axi4s_address_branch_inst6, xadc_inst0, logic, comb
+    return axi4s_address_branch_inst, debug_core_inst0, axi4s_address_branch_inst2, debug_core_inst1, axi4s_address_branch_inst3, mdio_interface_inst0, axi4s_address_branch_inst4, gpio_inst0, axi4s_address_branch_inst5, lcd_inst0, axi4s_address_branch_inst6, xadc_inst0, axi4s_address_branch_inst7, stream_inst0, logic, comb

@@ -4,6 +4,7 @@ import functions.mdio_interface
 import functions.gpio
 import functions.lcd_display
 import functions.xadc
+import functions.stream
 functionName = {v: k for k, v in functionId.items()}
 functionMap = {
                 functionId['debug_core']:functions.debug_core.DebugCore,
@@ -11,4 +12,5 @@ functionMap = {
                 functionId['gpio']:functions.gpio.Gpio,
                 functionId['lcd_display']:functions.lcd_display.LcdDisplay,
                 functionId['xadc']:functions.xadc.Xadc,
+                functionId['stream']:functions.stream.Stream,
 }

@@ -7,9 +7,10 @@ from xtest_function_mdio_interface import word
 
 # The whole application as the PC sees it (functions/interface.py). Debug cores sit
 # at addresses 1 and 3, the MDIO interface at 5, the GPIO at 7, the LCD display at 9,
-# the XADC at B. The PC sends a broadcast [FF], MDIO commands to [5, ...], GPIO requests
-# to [7, ...], text to [9, ...], a register read to [B, ...] (the DRP is not connected,
-# so it times out) and a frame to an unknown address. Every function answers the
+# the XADC at B, the stream at D. The PC sends a broadcast [FF], MDIO commands to
+# [5, ...], GPIO requests to [7, ...], text to [9, ...], a register read to [B, ...] (the
+# DRP is not connected, so it times out), a status request to [D, ...] and a frame to an
+# unknown address. Every function answers the
 # broadcast with [address, FF, function id] (the debug cores, the GPIO and the display
 # also with their sizes), commands are answered as [address, FF, answer], and the
 # broadcast and the unknown frame come back unchanged.
@@ -57,12 +58,14 @@ def run(seed, pattern, trace):
     reg = rnd.randrange(0x80)
     inputs.append([0x0B] + list(struct.pack("<I", reg)))
     xadc = [[0x0B, 0xFF, 5], [0x0B, 0xFF] + list(struct.pack("<I", reg | 0x100))]
-    inputs.append([0x0D, 0x42, 0x43])
+    inputs.append([0x0D] + list(struct.pack("<III", 2, 0, 0)))
+    stream = [[0x0D, 0xFF, 6], [0x0D, 0xFF] + [0] * 12]
+    inputs.append([0x0F, 0x42, 0x43])
     debug0 = [[1, 0xFF, 1], [1, 0xFF] + list(struct.pack("<III", 1, 16, 1024)) + [0, 0]]
     debug1 = [[3, 0xFF, 1], [3, 0xFF] + list(struct.pack("<III", 1, 4, 4096)) + [0]]
-    echo = [[0xFF], [0x0D, 0x42, 0x43]]
+    echo = [[0xFF], [0x0F, 0x42, 0x43]]
     xtb.run_stream("application_test_str", bench, lambda reset, clk, i, o: (reset, clk, i, o, regs, frames),
-                   inputs, debug0 + debug1 + mdio + gpio + lcd + xadc + echo, pattern, seed, interleave={0: [debug0, debug1, mdio, gpio, lcd, xadc, echo]},
+                   inputs, debug0 + debug1 + mdio + gpio + lcd + xadc + stream + echo, pattern, seed, interleave={0: [debug0, debug1, mdio, gpio, lcd, xadc, stream, echo]},
                    bubbles_fixed=10**6, word_cycles=1500, trace=trace)
 
 if __name__ == "__main__":

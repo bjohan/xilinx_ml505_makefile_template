@@ -25,7 +25,7 @@ def words(*values):
 
 ENUMERATION = [[0xFF], [1, 0xFF, 1], [1, 0xFF] + words(1, 16, 1024) + [0, 0], [3, 0xFF, 1], [3, 0xFF] + words(1, 4, 4096) + [0],
                [5, 0xFF, 2], [7, 0xFF, 3], [7, 0xFF] + words(3, (13 << 16) | 8), [9, 0xFF, 4],
-               [9, 0xFF] + words(4, (2 << 16) | 16), [0x0B, 0xFF, 5]]
+               [9, 0xFF] + words(4, (2 << 16) | 16), [0x0B, 0xFF, 5], [0x0D, 0xFF, 6]]
 
 def run(seed, pattern, trace):
     rnd = random.Random(seed)

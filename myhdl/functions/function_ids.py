@@ -1,1 +1,1 @@
-functionId = {'debug_core': 1, 'mdio_interface': 2, 'gpio': 3, 'lcd_display': 4, 'xadc': 5}
+functionId = {'debug_core': 1, 'mdio_interface': 2, 'gpio': 3, 'lcd_display': 4, 'xadc': 5, 'stream': 6}
