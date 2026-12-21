@@ -163,7 +163,9 @@ endef
 export XST_SCRIPT
 export BITGEN_OPTS
 
-myhdl/%.vhd: myhdl/generate_vhdl_%.py
+# Any block can contain any other, so all are regenerated when one changes
+MYHDL_SOURCES = $(wildcard myhdl/component_*.py) myhdl/interface_axi4s.py myhdl/functions/function_ids.py
+myhdl/%.vhd: myhdl/generate_vhdl_%.py $(MYHDL_SOURCES)
 	$(MAKE) -C myhdl $(@F)
 
 coregen_files/%.vhd: coregen_files/%.cgp coregen_files/%.xco

@@ -33,7 +33,8 @@ test_%.vcd: test_%.py component_%.py $(PYTHON)
 test_axi4s_packet_fifo_drop.vcd: test_axi4s_packet_fifo_drop.py component_axi4s_packet_fifo.py $(PYTHON)
 	$(PYTHON) $<
 
-%.vhd: generate_vhdl_%.py component_%.py $(PYTHON)
+# Any block can contain any other, so all are regenerated when one changes
+%.vhd: generate_vhdl_%.py $(COMPONENTS) interface_axi4s.py functions/function_ids.py $(PYTHON)
 	$(PYTHON) $<
 
 simulation_%.vcd: simulation_%.py $(PYTHON)
