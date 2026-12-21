@@ -1,5 +1,5 @@
 -- AC701 top level: application_test_str over the USB-UART at 115200 baud.
--- Ethernet: ethernet_echo sends every good frame back to its sender, from
+-- Ethernet: ethernet_ping answers ARP and ping for 192.168.1.10, from
 -- 02:00:00:00:00:01, over RGMII at 1 Gb/s. LED 3 toggles for each good frame
 -- received, LED 2 for each dropped one. MDIO and the PHY reset are connected.
 -- GPIO outputs 1:0 drive LEDs 1:0; inputs 3:0 read the DIP switches, 12:8 the buttons
@@ -61,8 +61,19 @@ architecture rtl of ac701_top is
     signal drp_do_slv : std_logic_vector(15 downto 0);
     signal drp_en, drp_we, drp_rdy : std_logic;
 
-    -- Our MAC, 02:00:00:00:00:01; fields are sent lowest byte first
-    constant mac : unsigned(47 downto 0) := x"010000000002";
+    -- Fields are sent lowest byte first, so addresses are stored byte-reversed
+    function reverse_bytes(a : unsigned) return unsigned is
+        constant bytes : integer := a'length / 8;
+        variable v, r : unsigned(a'length - 1 downto 0);
+    begin
+        v := a;
+        for n in 0 to bytes - 1 loop
+            r(8*n + 7 downto 8*n) := v(8*(bytes - n) - 1 downto 8*(bytes - n - 1));
+        end loop;
+        return r;
+    end function;
+    constant mac : unsigned(47 downto 0) := reverse_bytes(x"020000000001"); -- 02:00:00:00:00:01
+    constant ip : unsigned(31 downto 0) := reverse_bytes(x"C0A8010A");      -- 192.168.1.10
     signal clk_rx : std_logic;
     signal rst_rx_meta, rst_rx : std_logic := '1';
     signal gmii_rxd, gmii_txd : unsigned(7 downto 0);
@@ -119,10 +130,10 @@ begin
     port map (refclk => clk_200, rst => rst, rgmii_rxc => rgmii_rxc, rgmii_rx_ctl => rgmii_rx_ctl, rgmii_rxd => rgmii_rxd,
               clk_rx => clk_rx, rxd => gmii_rxd, rx_dv => gmii_rx_dv);
 
-    i_echo : entity work.ethernet_echo
+    i_ping : entity work.ethernet_ping
     port map (reset_rx => rst_rx, clk_rx => clk_rx, rxd => gmii_rxd, rx_dv => gmii_rx_dv,
               reset => rst, clk => clk, txd => gmii_txd, tx_en => gmii_tx_en, tx_er => gmii_tx_er,
-              mac => mac, goodFrame => good_frame, badFrame => bad_frame);
+              mac => mac, ip => ip, goodFrame => good_frame, badFrame => bad_frame);
 
     i_rgmii_tx : entity work.rgmii_tx
     port map (clk => clk, txd => gmii_txd, tx_en => gmii_tx_en, tx_er => gmii_tx_er,
