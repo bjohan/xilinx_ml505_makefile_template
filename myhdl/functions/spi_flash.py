@@ -6,8 +6,10 @@ from functions.function_ids import functionId
 class SpiFlash:
     """SPI NOR flash (function_spi_flash). The board gives the size when enumerated;
     the commands are those of the N25Q256 and M25P32: read 03, page program 02, sector
-    erase D8 (64 KB), and the extended address register C5/C8 above 16 MB."""
-    PAGE, SECTOR, CHUNK = 256, 0x10000, 1024
+    erase D8 (64 KB), and the extended address register C5/C8 above 16 MB. UDP may lose
+    a request or a reply, so a group of requests whose replies do not all come is sent
+    again, up to RETRIES times; every request here gives the same result when repeated."""
+    PAGE, SECTOR, CHUNK, RETRIES = 256, 0x10000, 1024, 5
 
     def __init__(self, addr, writer):
         self.q = queue.Queue()
@@ -16,6 +18,7 @@ class SpiFlash:
         self.size = None
         self.ext = None                 # the extended address register, when known
         self.timeout = 1                # seconds for each reply; longer for a simulation
+        self.retries = 0                # groups sent again, as a measure of the link
 
     def setup(self, frame):
         (fid, self.size) = struct.unpack("<II", frame[0:8])
@@ -31,20 +34,26 @@ class SpiFlash:
         the bytes read by each."""
         if not self.size:
             raise RuntimeError("no SPI flash is connected to the function at address %s" % self.addr.hex())
-        with self.q.mutex:
-            self.q.queue.clear()
-        for data, n in requests:
-            self.writer.writeFrame(self.addr + struct.pack("<H", n) + bytes(data))
-        replies = []
-        for data, n in requests:
-            try:
-                reply = self.q.get(timeout=self.timeout)
-            except queue.Empty:
-                raise TimeoutError("SPI flash at address %s did not answer" % self.addr.hex())
-            if len(reply) != n + 1:
-                raise RuntimeError("SPI flash: asked for %d bytes, got %d" % (n, len(reply) - 1))
-            replies.append(reply[1:])
-        return replies
+        for attempt in range(self.RETRIES + 1):
+            if attempt:
+                self.retries += 1
+                time.sleep(self.timeout)        # a late reply comes before the queue is cleared
+            with self.q.mutex:
+                self.q.queue.clear()
+            for data, n in requests:
+                self.writer.writeFrame(self.addr + struct.pack("<H", n) + bytes(data))
+            replies = []
+            for data, n in requests:
+                try:
+                    reply = self.q.get(timeout=self.timeout)
+                except queue.Empty:
+                    break
+                if len(reply) != n + 1:
+                    break
+                replies.append(reply[1:])
+            if len(replies) == len(requests):
+                return replies
+        raise TimeoutError("SPI flash at address %s: no answer, after %d attempts" % (self.addr.hex(), self.RETRIES + 1))
 
     def transfer(self, data, n=0):
         return self.transfers([(data, n)])[0]
@@ -56,11 +65,13 @@ class SpiFlash:
     def status(self):
         return self.transfer([0x05], 1)[0]
 
-    def wait(self, timeout):
+    def wait(self, timeout, interval=0):
+        """Until the flash is not busy, asking every interval seconds."""
         t0 = time.time()
         while self.status() & 1:
             if time.time() - t0 > timeout:
                 raise TimeoutError("SPI flash still busy after %g s" % timeout)
+            time.sleep(interval)
 
     def command(self, cmd, a):
         """cmd with the address a: the low 24 bits, after setting the extended address
@@ -95,7 +106,7 @@ class SpiFlash:
         first, last = a // self.SECTOR, (a + max(n, 1) - 1) // self.SECTOR
         for s in range(first, last + 1):
             self.transfers([([0x06], 0), (self.command(0xD8, s * self.SECTOR), 0)])
-            self.wait(10)
+            self.wait(10, 0.01)             # an erase takes about 0.7 s
             if progress:
                 progress(s - first + 1, last - first + 1)
 

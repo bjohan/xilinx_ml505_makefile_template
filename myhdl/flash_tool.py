@@ -51,7 +51,7 @@ if len(argv) < 2:
     sys.exit(USAGE)
 host, cmd, args = argv[0], argv[1], argv[2:]
 iface = UdpFunctionInterface(host, timeout=max(2, timeout))
-ok = True
+ok, flashes = True, []
 try:
     flashes = [f for f in iface.frameMapper.functionMap.values() if isinstance(f, SpiFlash)]
     if not flashes:
@@ -77,5 +77,7 @@ try:
     else:
         sys.exit(USAGE)
 finally:
+    if flashes and flashes[0].retries:
+        print("%d groups of requests were sent again, as replies did not come" % flashes[0].retries)
     iface.stop()
 sys.exit(0 if ok else 1)
