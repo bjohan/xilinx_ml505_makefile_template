@@ -29,6 +29,10 @@ test_%.vcd: test_%.py component_%.py $(PYTHON)
 	$(PYTHON) $<
 	rm -f $(@:.vcd=.*.*.vcd)
 
+# The drop mode of the packet FIFO has a test of its own
+test_axi4s_packet_fifo_drop.vcd: test_axi4s_packet_fifo_drop.py component_axi4s_packet_fifo.py $(PYTHON)
+	$(PYTHON) $<
+
 %.vhd: generate_vhdl_%.py component_%.py $(PYTHON)
 	$(PYTHON) $<
 

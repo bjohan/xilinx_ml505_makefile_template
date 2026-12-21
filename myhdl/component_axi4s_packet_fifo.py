@@ -9,19 +9,22 @@ from component_axi4s_skidbuf import axi4s_skidbuf
 #uncommitted data will be deleted. if discard is high at the same time as 
 #i.last, data will be discarded. Committed frames are read into a skid buffer,
 #together with their length, so o.valid does not depend on o.ready.
+#dropWhenFull: for sources that cannot wait. i.ready is always high, and a frame
+#that does not fit is dropped whole.
 @block
-def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
+def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth, dropWhenFull=False):
     #Constants
     bits=len(i.data)
     lbits=len(length_out)
     
     #Shadow registers for reading outputs
-    i_readys = Signal(False)
+    i_readys = Signal(True)     # the FIFO is empty after reset
 
     #Write address registers
     waddr = Signal(modbv(0, min = 0 , max = depth))
     waddrp1 = Signal(modbv(1, min = 0 , max = depth))
     comittedAddress = Signal(modbv(0, min=0, max=depth))
+    comittedp1 = Signal(modbv(1, min=0, max=depth))
 
     #Read address registers
     ra = Signal(modbv(0, min = 0 , max = depth))
@@ -40,6 +43,8 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
     empty = Signal(True)
     full = Signal(False)
     nextFull = Signal(False)
+    overflow = Signal(False)    # dropWhenFull: a word of this frame did not fit
+    dropFrame = Signal(False)   # dropWhenFull: the frame ends now and did not fit
 
     #pipeline registers representing delays in dpbram
     war = Signal(modbv(0, min = 0 , max = depth)) #Write available, address of data that is actually written and stored in dpbram
@@ -82,6 +87,7 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
         writeWord.next[bits] = i.last
 
         length_inp1.next = length_in+1
+        comittedp1.next = comittedAddress+1
 
         if waddr == lrar:
             full.next = True
@@ -106,7 +112,12 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
             empty.next = False
 
         #Shadow register assignment
-        i.ready.next = i_readys
+        if dropWhenFull:
+            i.ready.next = 1
+            dropFrame.next = i.valid and i.last and (overflow or not i_readys)
+        else:
+            i.ready.next = i_readys
+            dropFrame.next = 0
 
     @always_comb
     def read_logic():
@@ -148,7 +159,7 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
 
     @always_seq(clk.posedge, reset=reset)
     def logic():
-        #TODO implement non committance if fifo gets full during write
+        #A frame that does not fit is dropped with dropWhenFull; otherwise the input waits
         if not reset:
             length_we.next = False
             #pipeline registers
@@ -164,13 +175,21 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
                 waddr.next = waddr+1
                 waddrp1.next = waddrp1+1
                 length_in.next = waddr+1-comittedAddress
-                if i.last and discard == False:
+                if i.last and discard == False and not dropFrame:
                     comittedAddress.next = waddr+1
                     length_we.next = True
 
-            if discard:
+            if dropWhenFull and i.valid:
+                if i.last:
+                    overflow.next = False
+                elif not i_readys:
+                    overflow.next = True
+
+            if discard or dropFrame:
                 waddr.next = comittedAddress
                 waddrp1.next = comittedAddress+1
+                # ready again at once if the committed frames leave room
+                i_readys.next = comittedAddress != lrar and comittedp1 != lrar
 
             #Read logic
             readValid.next = r

@@ -21,7 +21,7 @@ def axi4s_receive_ethernet(reset, clk, rxdata, rx_dv, o, packetLength):
 
     axi4s_ethernet_valid_framer_inst = axi4s_ethernet_valid_framer(reset, clk, rxdata, rx_dv, framed)
     axi4s_ethernet_frame_check_inst = axi4s_ethernet_frame_check(reset, clk,framed, checked, frame_valid, frameLength)
-    axi4s_packet_fifo_inst = axi4s_packet_fifo(reset, clk, checked, discard, buffered, packetLengthr, 2048)
+    axi4s_packet_fifo_inst = axi4s_packet_fifo(reset, clk, checked, discard, buffered, packetLengthr, 2048, dropWhenFull=True)
     axi4s_truncate_to_length_inst = axi4s_truncate_to_length(reset, clk, buffered, o, packetLengthNoChecksum)
 
     @always_comb
