@@ -1,14 +1,33 @@
 
-NET "a<1>" LOC = "U25"; #switch 1
-NET "a<0>" LOC = "AG27"; #switch 2
-NET "b<1>" LOC = "AF25"; #switch 3
-NET "b<0>" LOC = "AF26"; #switch 4
+NET "a<1>" LOC = "U25" | IOSTANDARD = LVCMOS18; #switch 1
+NET "a<0>" LOC = "AG27" | IOSTANDARD = LVCMOS18; #switch 2
+NET "b<1>" LOC = "AF25" | IOSTANDARD = LVCMOS18; #switch 3
+NET "b<0>" LOC = "AF26" | IOSTANDARD = LVCMOS18; #switch 4
 NET "agreatb" LOC = "H18"; #switch led0s
 NET "clk_in" LOC = "AH17" | IOSTANDARD = LVCMOS33; #CLK 33MHZ FPGA
 NET "clk_fpga_p" LOC = "L19";
 NET "clk_fpga_n" LOC = "K19";
 NET "rst_in" LOC = "E9" | IOSTANDARD = LVCMOS33; #FPGA_CPU_RESET_B
-NET "led_3" LOC = "AD26"; #GPIO_LED_3
+NET "led_3" LOC = "AD26" | IOSTANDARD = LVCMOS18; #GPIO_LED_3
+
+#GPIO function (address 7). Banks 15 and 21 are 1.8V, banks 2, 18 and 20 are 3.3V (UG347 table 1-1)
+NET "user_led<5>" LOC = "AD25" | IOSTANDARD = LVCMOS18; #GPIO_LED_5
+NET "user_led<6>" LOC = "AD24" | IOSTANDARD = LVCMOS18; #GPIO_LED_6
+NET "user_led<7>" LOC = "AE24" | IOSTANDARD = LVCMOS18; #GPIO_LED_7
+NET "dir_led<0>" LOC = "AF13" | IOSTANDARD = LVCMOS33; #LED North
+NET "dir_led<1>" LOC = "AG23" | IOSTANDARD = LVCMOS33; #LED East
+NET "dir_led<2>" LOC = "AG12" | IOSTANDARD = LVCMOS33; #LED South
+NET "dir_led<3>" LOC = "AF23" | IOSTANDARD = LVCMOS33; #LED West
+NET "dir_led<4>" LOC = "E8" | IOSTANDARD = LVCMOS33; #LED Center
+NET "dip_sw<5>" LOC = "AE27" | IOSTANDARD = LVCMOS18; #GPIO_DIP_SW5
+NET "dip_sw<6>" LOC = "AE26" | IOSTANDARD = LVCMOS18; #GPIO_DIP_SW6
+NET "dip_sw<7>" LOC = "AC25" | IOSTANDARD = LVCMOS18; #GPIO_DIP_SW7
+NET "dip_sw<8>" LOC = "AC24" | IOSTANDARD = LVCMOS18; #GPIO_DIP_SW8
+NET "button<0>" LOC = "U8" | IOSTANDARD = LVCMOS33; #GPIO_SW_N
+NET "button<1>" LOC = "AK7" | IOSTANDARD = LVCMOS33; #GPIO_SW_E
+NET "button<2>" LOC = "V8" | IOSTANDARD = LVCMOS33; #GPIO_SW_S
+NET "button<3>" LOC = "AJ7" | IOSTANDARD = LVCMOS33; #GPIO_SW_W
+NET "button<4>" LOC = "AJ6" | IOSTANDARD = LVCMOS33; #GPIO_SW_C
 
 NET "serial2_tx" LOC = "F10"; #FPGA_SERIAL2_TX
 NET "serial2_rx" LOC = "G10"; #FPGA_SERIAL2_TX

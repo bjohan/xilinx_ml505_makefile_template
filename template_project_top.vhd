@@ -37,6 +37,10 @@ entity template_project_top is
         clk_fpga_p : in std_logic;
         clk_fpga_n : in std_logic;
         agreatb, led_1, led_2, led_3, led_4 : out  STD_LOGIC;
+        user_led : out STD_LOGIC_VECTOR (7 downto 5); -- GPIO LEDs 5 to 7
+        dir_led : out STD_LOGIC_VECTOR (4 downto 0); -- LEDs by the N, E, S, W, C buttons
+        dip_sw : in STD_LOGIC_VECTOR (8 downto 5); -- DIP switches 5 to 8 (1 to 4 are a, b)
+        button : in STD_LOGIC_VECTOR (4 downto 0); -- N, E, S, W, C
         hdr_2 : out STD_LOGIC;
         hdr_4 : out STD_LOGIC;
         hdr_6 : out STD_LOGIC;
@@ -113,6 +117,8 @@ architecture Behavioral of template_project_top is
     signal locked_clk_enet : std_logic;
 
     signal debug0 : unsigned(15 downto 0);
+    signal gpo : unsigned(7 downto 0);
+    signal gpi : unsigned(12 downto 0);
 
     signal cdc_in : std_logic_vector(11 downto 0);
     signal cdc_out : std_logic_vector(11 downto 0);
@@ -232,8 +238,15 @@ begin
             mdio_tristate_o => mdio_tristate,
             mdio_clk_o => phy_mdc,
 
-            debug0 => debug0
+            debug0 => debug0,
+            gpo => gpo,
+            gpi => gpi
         );
+
+    -- GPIO: outputs to the free LEDs; inputs from all DIP switches and the buttons
+    user_led <= std_logic_vector(gpo(2 downto 0));
+    dir_led <= std_logic_vector(gpo(7 downto 3));
+    gpi <= unsigned(button & dip_sw & b(0) & b(1) & a(0) & a(1));
        
     --phy_data_to_phy <= '0';
     --phy_mdc <= '0';

@@ -4,12 +4,13 @@ from component_axi4s_address_merge import axi4s_address_merge
 from component_axi4s_address_branch import axi4s_address_branch
 from component_function_debug_core import function_debug_core
 from component_function_mdio_interface import function_mdio_interface
+from component_function_gpio import function_gpio
 from interface_axi4s import Axi4sInterface
 
 
 
 @block
-def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o, mdio_clk_o, debug0):
+def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o, mdio_clk_o, debug0, gpo, gpi):
     mdio_out_r = Signal(False)
     mdio_tristate_r = Signal(False)
     mdio_clk_r = Signal(False)
@@ -19,6 +20,7 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
     funcaddr= 0x01
     funcaddr2= 0x03
     funcaddr3= 0x05
+    funcaddr4= 0x07
     #debug0 = Signal(modbv(0)[73:0])
     debug1 = Signal(modbv(0)[4:]) 
 
@@ -36,6 +38,12 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
 
     i_mdio0 = Axi4sInterface(8); 
     o_mdio0 = Axi4sInterface(8);
+
+    i_mdio0_to_gpio0 = Axi4sInterface(8);
+    o_mdio0_to_gpio0 = Axi4sInterface(8);
+
+    i_gpio0 = Axi4sInterface(8);
+    o_gpio0 = Axi4sInterface(8);
     
     through = Axi4sInterface(8);
  
@@ -45,8 +53,11 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
     axi4s_address_branch_inst2 = axi4s_address_branch(reset, clk, o_debug0_to_debug1, i_debug0_to_debug1, i_debug1, o_debug1, funcaddr2, i_debug1_to_mdio0, o_debug1_to_mdio0)
     debug_core_inst1 = function_debug_core(reset, clk, i_debug1, o_debug1, debug1, 512*8)
 
-    axi4s_address_branch_inst3 = axi4s_address_branch(reset, clk, o_debug1_to_mdio0, i_debug1_to_mdio0, i_mdio0, o_mdio0, funcaddr3, through, through)
+    axi4s_address_branch_inst3 = axi4s_address_branch(reset, clk, o_debug1_to_mdio0, i_debug1_to_mdio0, i_mdio0, o_mdio0, funcaddr3, i_mdio0_to_gpio0, o_mdio0_to_gpio0)
     mdio_interface_inst0 = function_mdio_interface(reset, clk, i_mdio0, o_mdio0, mdio_in, mdio_out, mdio_tristate, mdio_clk)
+
+    axi4s_address_branch_inst4 = axi4s_address_branch(reset, clk, o_mdio0_to_gpio0, i_mdio0_to_gpio0, i_gpio0, o_gpio0, funcaddr4, through, through)
+    gpio_inst0 = function_gpio(reset, clk, i_gpio0, o_gpio0, gpo, gpi)
 
     @always_comb
     def comb():
@@ -63,4 +74,4 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
         #debug0.next=debug0+1
         #debug1.next=debug1+1
 
-    return axi4s_address_branch_inst, debug_core_inst0, axi4s_address_branch_inst2, debug_core_inst1, axi4s_address_branch_inst3, mdio_interface_inst0, logic, comb
+    return axi4s_address_branch_inst, debug_core_inst0, axi4s_address_branch_inst2, debug_core_inst1, axi4s_address_branch_inst3, mdio_interface_inst0, axi4s_address_branch_inst4, gpio_inst0, logic, comb
