@@ -2,3 +2,24 @@
 *.*.*.vcd
 *.vcd
 *.gtkw
+
+# ISE build products (removed by make clean)
+/output.*
+/output_*
+*.xrpt
+*.lso
+/usage_statistics_webtalk.html
+/webtalk.log
+/planAhead.*
+/xst/
+/_ngo/
+/_xmsgs/
+/xlnx_auto_0_xdb/
+
+# Coregen output; the .cgp and .xco files are the sources
+/coregen_files/*
+!/coregen_files/Makefile
+!/coregen_files/*.cgp
+!/coregen_files/*.xco
+
+__pycache__/
