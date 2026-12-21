@@ -100,9 +100,14 @@ build/ac701/%: XST_FAMILY_OPTS =
 build/ac701/%: MAP_FAMILY_OPTS =
 build/ac701/%: BITGEN_OPTS = $(AC701_BITGEN_OPTS)
 
+# Boots from the SPI flash 4 bits wide, clocked by the 66 MHz oscillator on EMCCLK;
+# compressed, about 3.8 MB instead of 9.7 MB
 define AC701_BITGEN_OPTS
 -w
 -g UnusedPin:PullDown
+-g SPI_buswidth:4
+-g ExtMasterCclk_en:div-1
+-g Compress
 endef
 
 define XST_SCRIPT
