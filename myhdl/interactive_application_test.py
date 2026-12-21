@@ -1,31 +1,24 @@
 from myhdl import *
-from interface_axi4s import Axi4sInterface, tbTransmitSequence, tbReceiveSequence
+from interface_axi4s import Axi4sInterface
 from component_application_test_str import application_test_str
 from component_axi4s_last_deescaper import axi4s_last_deescaper
 from component_axi4s_last_escaper import axi4s_last_escaper
-from component_rs232rx import rs232rx
-from component_rs232tx import rs232tx
 from simutil_component_tcp_rx import tcp_rx
 from simutil_component_tcp_tx import tcp_tx
 from tcp import TcpServer
 
-@block
-def serialrtx(reset, clk, i, o, baudDiv=100):
-    wire = Signal(False)
-    tx = rs232tx(reset, clk, i, wire, baudDiv)
-    rx = rs232rx(reset, clk, o, wire, baudDiv)
-    return rx, tx
-
+# The application as on the board, without the UART: escaped frames come from and go to
+# client_application_test.py over TCP on localhost:8080. The simulation stops when the
+# client disconnects. There is no PHY model: mdio_in is tied high, so MDIO reads give FFFF.
 @block
 def interactive_application_test(conn):
     clk = Signal(False)
     reset = ResetSignal(0, active=1, isasync=False)
     frameError = Signal(False)
- 
+
     streamIn = Axi4sInterface(8)
-    #streamInLimited = Axi4sInterface(8)
     streamInDeescaped = Axi4sInterface(8)
-    streamOut = Axi4sInterface(8) 
+    streamOut = Axi4sInterface(8)
     streamOutEscaped = Axi4sInterface(8)
 
     mdio_in = Signal(True)
@@ -37,8 +30,8 @@ def interactive_application_test(conn):
     gpo = Signal(intbv(0)[8:])
     gpi = Signal(intbv(0)[13:])
     counter = Signal(modbv(0)[8:])
+
     i_stdin = tcp_rx(reset, clk, streamIn, conn)
-    #i_rate_limit_in = serialrtx(reset, clk, streamIn, streamInLimited)
     i_axi4s_last_deescaper = axi4s_last_deescaper(reset, clk, streamIn, streamInDeescaped, frameError, 0xc0, 0x03)
     application_test_str_inst = application_test_str(reset, clk, streamInDeescaped, streamOut, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi)
     i_axi4s_last_escaper = axi4s_last_escaper(reset, clk, streamOut, streamOutEscaped, 0xc0, 0x03)
@@ -57,18 +50,13 @@ def interactive_application_test(conn):
 
     @always(delay(10))
     def clkgen():
-        if clk:
-            clk.next = 0
-        else:
-            clk.next = 1
+        clk.next = not clk
 
     @instance
     def monitor():
         for i in range(1000000):
             yield clk.posedge
-        raise StopSimulation("Simulation did not end successfully")
-        #print("Simulation did not end successfully")
-        #quit(-1)
+        raise StopSimulation("Simulation did not end within 1000000 clocks")
 
     @instance
     def gen_reset():
@@ -76,21 +64,16 @@ def interactive_application_test(conn):
         for i in range(3):
             yield clk.posedge
         reset.next = 0
-        yield clk.posedge
 
-    return clkgen, gen_reset, monitor, count, gpio_wiring, application_test_str_inst, i_stdin, i_stdout, i_axi4s_last_deescaper, i_axi4s_last_escaper#, i_rate_limit_in#, read
+    return (clkgen, gen_reset, monitor, count, gpio_wiring, i_stdin, i_axi4s_last_deescaper,
+            application_test_str_inst, i_axi4s_last_escaper, i_stdout)
 
 srv = TcpServer("localhost", 8080)
-print("Started server waiting for connection")
+print("Waiting for a client on localhost:8080")
 conn = srv.getConnection()
 conn.conn.settimeout(0)
 print("Got connection, starting simulation")
-tb = interactive_application_test(conn);
+tb = interactive_application_test(conn)
 tb.config_sim(trace=True)
-tb.run_sim();
-print("Simulation done, closing server")
-conn = None
-srv = None
-print("Shutdown complete")
-
-
+tb.run_sim()
+print("Simulation done")
