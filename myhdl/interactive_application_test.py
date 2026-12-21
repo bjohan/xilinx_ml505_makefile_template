@@ -36,12 +36,24 @@ def interactive_application_test(conn):
     debug0 = Signal(modbv(0)[16:])
     gpo = Signal(intbv(0)[8:])
     gpi = Signal(intbv(0)[13:])
+    counter = Signal(modbv(0)[8:])
     i_stdin = tcp_rx(reset, clk, streamIn, conn)
     #i_rate_limit_in = serialrtx(reset, clk, streamIn, streamInLimited)
     i_axi4s_last_deescaper = axi4s_last_deescaper(reset, clk, streamIn, streamInDeescaped, frameError, 0xc0, 0x03)
     application_test_str_inst = application_test_str(reset, clk, streamInDeescaped, streamOut, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi)
     i_axi4s_last_escaper = axi4s_last_escaper(reset, clk, streamOut, streamOutEscaped, 0xc0, 0x03)
     i_stdout = tcp_tx(reset, clk, streamOutEscaped, conn)
+
+    # Debug core 1 sees the GPIO outputs (bits 7:0) and a counter (15:8). The GPIO inputs
+    # read the counter (bits 7:0) and GPIO outputs 4:0 (12:8).
+    @always_seq(clk.posedge, reset=reset)
+    def count():
+        counter.next = counter + 1
+
+    @always_comb
+    def gpio_wiring():
+        debug0.next = concat(counter, gpo)
+        gpi.next = concat(gpo[5:], counter)
 
     @always(delay(10))
     def clkgen():
@@ -66,7 +78,7 @@ def interactive_application_test(conn):
         reset.next = 0
         yield clk.posedge
 
-    return clkgen, gen_reset, monitor, application_test_str_inst, i_stdin, i_stdout, i_axi4s_last_deescaper, i_axi4s_last_escaper#, i_rate_limit_in#, read
+    return clkgen, gen_reset, monitor, count, gpio_wiring, application_test_str_inst, i_stdin, i_stdout, i_axi4s_last_deescaper, i_axi4s_last_escaper#, i_rate_limit_in#, read
 
 srv = TcpServer("localhost", 8080)
 print("Started server waiting for connection")

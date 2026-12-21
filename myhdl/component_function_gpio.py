@@ -7,7 +7,8 @@ t_State = enum('S_IDLE', 'S_BC_ID', 'S_READ', 'S_RESPOND')
 # General purpose outputs gpo and inputs gpi, 1 to 32 bits each.
 # Request: two 32-bit words, mask and value. Outputs whose mask bit is 1 take the value
 # bit; the others keep their value, so mask 0 only reads.
-# Reply: two 32-bit words, the outputs and the inputs. gpi passes a two-flop synchronizer.
+# Reply: two 32-bit words, the outputs and the inputs. gpi is not synchronized; register
+# inputs from pins outside if needed.
 # Broadcast reply: the function id, then the id and the widths (gpo in bits 15:0, gpi in 31:16).
 # Other frames are dropped without reply.
 @block
@@ -37,8 +38,6 @@ def function_gpio(reset, clk, i, o, gpo, gpi):
     txOne = Signal(False)
 
     gpoR = Signal(intbv(0)[nOut:])  # copy of gpo; VHDL cannot read out ports
-    gpiM = Signal(intbv(0)[nIn:])   # first synchronizer stage
-    gpiS = Signal(intbv(0)[nIn:])
 
     i_unpacker = axi4s_unpacker(reset, clk, i, outWords, outValid, outReady, nWords, tooLong)
     i_packer = axi4s_packer(reset, clk, o, inWords, inValid, inReady, txOne)
@@ -49,8 +48,6 @@ def function_gpio(reset, clk, i, o, gpo, gpi):
 
     @always_seq(clk.posedge, reset=reset)
     def logic():
-        gpiM.next = gpi
-        gpiS.next = gpiM
         outReady.next = 0
 
         if state == t_State.S_IDLE:
@@ -75,7 +72,7 @@ def function_gpio(reset, clk, i, o, gpo, gpi):
 
         elif state == t_State.S_READ:
             inWords.next[hww:0] = gpoR
-            inWords.next[2*hww:hww] = gpiS
+            inWords.next[2*hww:hww] = gpi
             inValid.next = 1
             state.next = t_State.S_RESPOND
 
