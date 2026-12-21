@@ -240,7 +240,12 @@ begin
 
             debug0 => debug0,
             gpo => gpo,
-            gpi => gpi
+            gpi => gpi,
+
+            -- the ML505 LCD pins are not verified yet
+            lcd_data => open,
+            lcd_e => open,
+            lcd_rs => open
         );
 
     -- GPIO: outputs to the free LEDs; inputs from all DIP switches and the buttons

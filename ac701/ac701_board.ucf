@@ -29,3 +29,12 @@ NET "button<4>" LOC = "U6" | IOSTANDARD = LVCMOS15; #GPIO_SW_C
 NET "phy_reset_n" LOC = "V18" | IOSTANDARD = LVCMOS18; #phy_rst_out, active low
 NET "phy_mdc" LOC = "W18" | IOSTANDARD = LVCMOS18; #mdc
 NET "phy_mdio" LOC = "T14" | IOSTANDARD = LVCMOS18; #mdio
+
+# Character display, through a level translator; pins from UG952
+NET "lcd_e" LOC = "L20" | IOSTANDARD = LVCMOS33; #LCD_E_LS
+NET "lcd_rs" LOC = "L23" | IOSTANDARD = LVCMOS33; #LCD_RS_LS
+NET "lcd_rw" LOC = "L24" | IOSTANDARD = LVCMOS33; #LCD_RW_LS
+NET "lcd_db<4>" LOC = "L25" | IOSTANDARD = LVCMOS33; #LCD_DB4_LS
+NET "lcd_db<5>" LOC = "M24" | IOSTANDARD = LVCMOS33; #LCD_DB5_LS
+NET "lcd_db<6>" LOC = "M25" | IOSTANDARD = LVCMOS33; #LCD_DB6_LS
+NET "lcd_db<7>" LOC = "L22" | IOSTANDARD = LVCMOS33; #LCD_DB7_LS

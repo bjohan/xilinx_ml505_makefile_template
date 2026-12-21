@@ -38,6 +38,9 @@ def simulation_serial_and_escaping():
     debug0 = Signal(modbv(0)[16:])
     gpo = Signal(intbv(0)[8:])
     gpi = Signal(intbv(0)[13:])
+    lcd_data = Signal(intbv(0)[4:])
+    lcd_e = Signal(False)
+    lcd_rs = Signal(False)
 
     i = Axi4sInterface(8)
     toskid = Axi4sInterface(8)
@@ -52,7 +55,7 @@ def simulation_serial_and_escaping():
     rs232rx_input_inst = rs232rx(reset, clk, toskid, ser_in, baudDiv)
     skidbuffer_inst = axi4s_skidbuf(reset, clk, toskid, todeesc)
     deescaper_inst = axi4s_last_deescaper(reset, clk, todeesc, framed, frameError, 0xc0, 0x03)
-    app_inst = application_test_str(reset, clk, framed, appout, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi)
+    app_inst = application_test_str(reset, clk, framed, appout, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs)
     fifo_inst = axi4s_fifo(reset, clk, appout, buffered, 1024)
     escaper_inst = axi4s_last_escaper(reset, clk, buffered, totx, 0xc0, 0x03)
     rs232tx_output_inst = rs232tx(reset, clk, totx, ser_out, baudDiv)
