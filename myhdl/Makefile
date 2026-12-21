@@ -21,6 +21,7 @@ $(PYTHON):
 	pyenv/bin/pip install git+https://github.com/myhdl/myhdl.git@master
 	pyenv/bin/pip install getchar
 	pyenv/bin/pip install bitstring
+	pyenv/bin/pip install pyserial
 
 #.DELETE_ON_ERROR:
 
