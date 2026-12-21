@@ -1,15 +1,21 @@
-import serial
+import sys
 from functions.interface import FunctionInterface
+from functions.udp import UdpFunctionInterface
 import time
 import random
 import bitstring
 import time
+# Over UDP with the board's address as argument, else over the serial port
 print("Creating client")
-cli = serial.Serial('/dev/ttyUSB1', 115200, timeout=1) 
-#cli.write(b"\xc0\x030123456789")
-#print(cli.read(10))
-#quit()
-iface = FunctionInterface(cli, cli)
+if len(sys.argv) > 1:
+    iface = UdpFunctionInterface(sys.argv[1])
+else:
+    import serial     # only the serial link needs pyserial
+    cli = serial.Serial('/dev/ttyUSB1', 115200, timeout=1)
+    #cli.write(b"\xc0\x030123456789")
+    #print(cli.read(10))
+    #quit()
+    iface = FunctionInterface(cli, cli)
 print("Interface created")
 def intToReadableBinaryString(n):
     s = '{0:016b}'.format(n)

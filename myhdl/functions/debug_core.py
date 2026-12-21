@@ -121,14 +121,16 @@ class DebugCore:
         self.writer.writeFrame(frame)
 
     def receiveData(self):
-        count = 0
         data = []
+        missing = []
         while True:
             try:
                 payload = self.q.get(timeout=1)
                 if len(data) == 0:
                     print("Got first debugdata")
                 (fid, length, current) = struct.unpack("III", payload[0:12])
+                if current != len(data) + len(missing):
+                    missing += range(len(data) + len(missing), current)
                 tword = list(payload[12:])
                 tword.reverse()
                 tword = bytes(tword)
@@ -141,6 +143,8 @@ class DebugCore:
                 print("Timeout after", len(data), "words")
                 break
         print("Got", len(data), "words of data")
+        if missing:
+            print("Missing %d samples, the first at %d; the waveform has gaps" % (len(missing), missing[0]))
         self.debugData = data
 
     def dumpVcd(self, fileName):

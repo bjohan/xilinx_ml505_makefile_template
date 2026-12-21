@@ -180,8 +180,9 @@ class MappingFrameBuffer:
         self.bc = 0xff
         self.initDoneEvent = threading.Event()
 
-    def waitInitComplete(self):
-        self.initDoneEvent.wait()
+    def waitInitComplete(self, timeout=None):
+        """True when every function has answered; False after timeout seconds."""
+        return self.initDoneEvent.wait(timeout)
 
     def startInitSequence(self):
         self.init.startInitSequence()

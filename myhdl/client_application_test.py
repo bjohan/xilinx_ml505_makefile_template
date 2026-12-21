@@ -1,7 +1,10 @@
+import sys
 from tcp import TcpClient
 from functions.interface import FunctionInterface
+from functions.udp import UdpFunctionInterface
 
-# Runs against interactive_application_test.py. The addresses are set in application_test_str.
+# Runs against interactive_application_test.py, over TCP, or over UDP with the argument
+# udp, as the simulation. The addresses are set in application_test_str.
 DEBUG_GPIO = b'\x01'  # debug core 1: GPIO outputs (bits 7:0) and a counter (15:8)
 DEBUG_MDIO = b'\x03'  # debug core 3: MDC, tristate, MDIO out, MDIO in (bits 3..0)
 MDIO = b'\x05'
@@ -61,9 +64,13 @@ def gpio_trigger(iface):
     dbg.dumpVcd('gpio_trigger.vcd')
     check_gpio_capture(dbg.debugData, 0x1E, inputs & 0xFF)
 
-print("Connecting to localhost:8080")
-cli = TcpClient("localhost", 8080)
-iface = FunctionInterface(cli, cli)
+if sys.argv[1:] == ['udp']:
+    print("Connecting to localhost:4660 over UDP")
+    iface = UdpFunctionInterface("localhost", 4660, timeout=60)
+else:
+    print("Connecting to localhost:8080")
+    cli = TcpClient("localhost", 8080)
+    iface = FunctionInterface(cli, cli)
 try:
     mdio_capture(iface)
     gpio_trigger(iface)
