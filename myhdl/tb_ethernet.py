@@ -48,6 +48,12 @@ def icmp(icmp_type, ident, seq, data):
 def ping(dst, src, src_ip, dst_ip, ident, seq, data):
     return ipv4(dst, src, src_ip, dst_ip, 1, icmp(8, ident, seq, data))
 
+def udp(dst, src, src_ip, dst_ip, src_port, dst_port, data, ident=0x1234):
+    """A UDP packet without UDP checksum."""
+    length = 8 + len(data)
+    return ipv4(dst, src, src_ip, dst_ip, 17, [src_port >> 8, src_port & 0xFF, dst_port >> 8, dst_port & 0xFF,
+                                               length >> 8, length & 0xFF, 0, 0] + data, ident=ident)
+
 def arp_reply_to(request, mac, ip):
     """The reply to an ARP request for ip."""
     sender_mac, sender_ip = request[22:28], request[28:32]
