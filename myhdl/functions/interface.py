@@ -201,9 +201,14 @@ class MappingFrameBuffer:
         if len(self.functionMap) == 0:
             if self.init.addInitFrame(frame):
                 self.buildFunctionMap(self.init.frames)
+        elif self.bc not in frame:
+            print("Dropped frame %s: it came back unanswered, no function has its address" % frame.hex())
         else:
             address, payload = self.getAddressAndPayload(frame)
-            self.functionMap[address].put(payload)
+            if address in self.functionMap:
+                self.functionMap[address].put(payload)
+            else:
+                print("Dropped frame %s: no function at address %s" % (frame.hex(), address.hex() or "none"))
 
     def buildFunctionMap(self, frames):
         for frame in frames:
