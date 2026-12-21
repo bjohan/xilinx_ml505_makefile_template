@@ -4,6 +4,8 @@
 *.gtkw
 
 # ISE build products (removed by make clean)
+/build/
+/ml505_coregen.cgp
 /output.*
 /output_*
 *.xrpt

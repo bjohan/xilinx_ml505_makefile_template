@@ -1,0 +1,31 @@
+# AC701 pins from the Xilinx board file (Vivado board_files/ac701/1.4) and UG952.
+# Bank 34 is 1.5V, bank 13 1.8V, bank 14 3.3V.
+NET "sysclk_p" LOC = "R3" | IOSTANDARD = LVDS_25; #SYSCLK_P, 200 MHz
+NET "sysclk_n" LOC = "P3" | IOSTANDARD = LVDS_25; #SYSCLK_N
+NET "sysclk_p" TNM_NET = "sysclk";
+TIMESPEC "TS_sysclk" = PERIOD "sysclk" 5 ns HIGH 50 %;
+
+NET "cpu_reset" LOC = "U4" | IOSTANDARD = LVCMOS15; #CPU_RESET, active high
+
+NET "uart_rx" LOC = "T19" | IOSTANDARD = LVCMOS18; #rs232_uart_rxd, from the CP2103
+NET "uart_tx" LOC = "U19" | IOSTANDARD = LVCMOS18; #rs232_uart_txd, to the CP2103
+
+NET "led<0>" LOC = "M26" | IOSTANDARD = LVCMOS33; #GPIO_LED_0
+NET "led<1>" LOC = "T24" | IOSTANDARD = LVCMOS33; #GPIO_LED_1
+NET "led<2>" LOC = "T25" | IOSTANDARD = LVCMOS33; #GPIO_LED_2
+NET "led<3>" LOC = "R26" | IOSTANDARD = LVCMOS33; #GPIO_LED_3
+
+NET "dip_sw<0>" LOC = "R8" | IOSTANDARD = LVCMOS15; #GPIO_DIP_SW0
+NET "dip_sw<1>" LOC = "P8" | IOSTANDARD = LVCMOS15; #GPIO_DIP_SW1
+NET "dip_sw<2>" LOC = "R7" | IOSTANDARD = LVCMOS15; #GPIO_DIP_SW2
+NET "dip_sw<3>" LOC = "R6" | IOSTANDARD = LVCMOS15; #GPIO_DIP_SW3
+
+NET "button<0>" LOC = "P6" | IOSTANDARD = LVCMOS15; #GPIO_SW_N
+NET "button<1>" LOC = "U5" | IOSTANDARD = LVCMOS15; #GPIO_SW_E
+NET "button<2>" LOC = "T5" | IOSTANDARD = LVCMOS15; #GPIO_SW_S
+NET "button<3>" LOC = "R5" | IOSTANDARD = LVCMOS15; #GPIO_SW_W
+NET "button<4>" LOC = "U6" | IOSTANDARD = LVCMOS15; #GPIO_SW_C
+
+NET "phy_reset_n" LOC = "V18" | IOSTANDARD = LVCMOS18; #phy_rst_out, active low
+NET "phy_mdc" LOC = "W18" | IOSTANDARD = LVCMOS18; #mdc
+NET "phy_mdio" LOC = "T14" | IOSTANDARD = LVCMOS18; #mdio

@@ -6,84 +6,46 @@ define run_xilinx_environment
 	bash -c 'source $(ISE_SETUP) ; $(1)'
 endef
 
-FAMILY=virtex5
-PART = xc5vlx50t#-1-ff1136
-SPEED =1
-PACKAGE=ff1136
-VHDLS = $(wildcard *.vhdl) $(wildcard *.vhd)
-VERILOGS = $(wildcard *.v)
+# Runs $2 in the xilinx environment in directory $1
+define run_xilinx_in
+	@echo running \"$2\" in xilinx environment in $1
+	bash -c 'source $(ISE_SETUP) ; cd $1 ; $2'
+endef
+
+# Each board builds in build/<board>/: make ml505, make ac701, or make -j all
+BOARDS = ml505 ac701
+all: $(BOARDS)
 
 MYHDL_NAMES = $(basename $(patsubst myhdl/generate_vhdl_%, myhdl/%, $(wildcard myhdl/generate_vhdl_*.py)))
 MYHDL_GEN = $(addsuffix .vhd, $(MYHDL_NAMES)) myhdl/pck_myhdl_011.vhd
 COREGEN_NAMES = $(basename  $(wildcard coregen_files/*.cgp))
 COREGEN_GEN = $(addsuffix .vhd, $(COREGEN_NAMES))
 
-UCF = ml505_board.ucf
-TARGET = output
-TOP = template_project_top
+# ML505: Virtex-5 XC5VLX50T
+ml505: build/ml505/design.bit build/ml505/design.twr
+build/ml505/design.prj: clk.vhd clk_125_enet.vhd template_project_top.vhd $(MYHDL_GEN) $(COREGEN_GEN)
+build/ml505/design.ngd build/ml505/plan_ahead.tcl: ml505_board.ucf
+build/ml505/%: PART = xc5vlx50t
+build/ml505/%: SPEED = 1
+build/ml505/%: PACKAGE = ff1136
+build/ml505/%: TOP = template_project_top
+build/ml505/%: XST_FAMILY_OPTS = $(ML505_XST_OPTS)
+build/ml505/%: MAP_FAMILY_OPTS = -cm area
+build/ml505/%: BITGEN_OPTS = $(ML505_BITGEN_OPTS)
 
-define XST_SYNTH_OPTS
--ifn $(TARGET).prj
--ifmt mixed
--ofn $(TARGET)
--ofmt NGC
--p $(PART)-$(SPEED)-$(PACKAGE)
--top $(TOP)
--opt_mode Speed
--opt_level 1
--power NO
--iuc NO
--keep_hierarchy No
--netlist_hierarchy As_Optimized
--rtlview Yes
--glob_opt AllClockNets
--read_cores YES
--write_timing_constraints NO
--cross_clock_analysis NO
--hierarchy_separator /
--bus_delimiter <>
--case Maintain
--slice_utilization_ratio 100
--bram_utilization_ratio 100
--dsp_utilization_ratio 100
--lc Off
--reduce_control_sets Off
+# XST options that only exist for Virtex-5
+define ML505_XST_OPTS
 -verilog2001 YES
--fsm_extract YES -fsm_encoding Auto
--safe_implementation No
--fsm_style LUT
--ram_extract Yes
--ram_style Auto
--rom_extract Yes
 -mux_style Auto
 -decoder_extract YES
 -priority_extract Yes
--shreg_extract YES
 -shift_extract YES
 -xor_collapse YES
--rom_style Auto
--auto_bram_packing NO
 -mux_extract Yes
--resource_sharing YES
--async_to_sync NO
--use_dsp48 Auto
--iobuf YES
--max_fanout 100000
--bufg 32
--register_duplication YES
--register_balancing No
 -slice_packing YES
--optimize_primitives NO
--use_clock_enable Auto
--use_sync_set Auto
--use_sync_reset Auto
--iob Auto
--equivalent_register_removal YES
--slice_utilization_ratio_maxmargin 5
 endef
-export XST_SYNTH_OPTS
 
-define BITGEN_OPTS
+define ML505_BITGEN_OPTS
 -w
 -g DebugBitstream:No
 -g Binary:no
@@ -125,32 +87,81 @@ define BITGEN_OPTS
 -g DriveDone:No
 -g Encrypt:No
 endef
-export BITGEN_OPTS
 
-define COREGEN_OPTS
-SET addpads = false
-SET asysymbol = true
-SET busformat = BusFormatAngleBracketNotRipped
-SET createndf = false
-SET designentry = VHDL
-SET device = $(PART)
-SET devicefamily = $(FAMILY)
-SET flowvendor = Other
-SET formalverification = false
-SET foundationsym = false
-SET implementationfiletype = Ngc
-SET package = $(PACKAGE)
-SET removerpms = false
-SET simulationfiles = Behavioral
-SET speedgrade = -$(SPEED)
-SET verilogsim = false
-SET vhdlsim = true
-SET workingdirectory = ./tmp/
+# AC701: Artix-7 XC7A200T
+ac701: build/ac701/design.bit build/ac701/design.twr
+build/ac701/design.prj: $(wildcard ac701/*.vhd) $(MYHDL_GEN)
+build/ac701/design.ngd build/ac701/plan_ahead.tcl: ac701/ac701_board.ucf
+build/ac701/%: PART = xc7a200t
+build/ac701/%: SPEED = 2
+build/ac701/%: PACKAGE = fbg676
+build/ac701/%: TOP = ac701_top
+build/ac701/%: XST_FAMILY_OPTS =
+build/ac701/%: MAP_FAMILY_OPTS =
+build/ac701/%: BITGEN_OPTS = $(AC701_BITGEN_OPTS)
+
+define AC701_BITGEN_OPTS
+-w
+-g UnusedPin:PullDown
 endef
-export COREGEN_OPTS
 
-PAF = $(TARGET)_plan_ahead_project_init.tcl
-CGF = $(TARGET)_coregen.cgp
+define XST_SCRIPT
+set -tmpdir xst/projnav.tmp
+set -xsthdpdir xst
+run
+-ifn design.prj
+-ifmt mixed
+-ofn design
+-ofmt NGC
+-p $(PART)-$(SPEED)-$(PACKAGE)
+-top $(TOP)
+-opt_mode Speed
+-opt_level 1
+-power NO
+-iuc NO
+-keep_hierarchy No
+-netlist_hierarchy As_Optimized
+-rtlview Yes
+-glob_opt AllClockNets
+-read_cores YES
+-write_timing_constraints NO
+-cross_clock_analysis NO
+-hierarchy_separator /
+-bus_delimiter <>
+-case Maintain
+-slice_utilization_ratio 100
+-bram_utilization_ratio 100
+-dsp_utilization_ratio 100
+-lc Off
+-reduce_control_sets Off
+-fsm_extract YES -fsm_encoding Auto
+-safe_implementation No
+-fsm_style LUT
+-ram_extract Yes
+-ram_style Auto
+-rom_extract Yes
+-shreg_extract YES
+-rom_style Auto
+-auto_bram_packing NO
+-resource_sharing YES
+-async_to_sync NO
+-use_dsp48 Auto
+-iobuf YES
+-max_fanout 100000
+-bufg 32
+-register_duplication YES
+-register_balancing No
+-optimize_primitives NO
+-use_clock_enable Auto
+-use_sync_set Auto
+-use_sync_reset Auto
+-iob Auto
+-equivalent_register_removal YES
+-slice_utilization_ratio_maxmargin 5
+$(XST_FAMILY_OPTS)
+endef
+export XST_SCRIPT
+export BITGEN_OPTS
 
 myhdl/%.vhd: myhdl/generate_vhdl_%.py
 	$(MAKE) -C myhdl $(@F)
@@ -158,89 +169,104 @@ myhdl/%.vhd: myhdl/generate_vhdl_%.py
 coregen_files/%.vhd: coregen_files/%.cgp coregen_files/%.xco
 	$(MAKE) -C coregen_files $(@F)
 
-$(TARGET).prj : $(VHDLS) $(VERILOGS) $(MYHDL_GEN) $(COREGEN_GEN)
-	@truncate -s0 $(TARGET).prj
-	@for i in $(VERILOGS); do echo verilog work '"'$$i'"' >> $(TARGET).prj; done
-	@for i in $(VHDLS); do echo vhdl work '"'$$i'"' >> $(TARGET).prj; done
-	@for i in $(MYHDL_GEN); do echo vhdl work '"'$$i'"' >> $(TARGET).prj; done
-	@for i in $(COREGEN_GEN); do echo vhdl work '"'$$i'"' >> $(TARGET).prj; done
+$(addprefix build/, $(BOARDS)):
+	mkdir -p $@
 
-$(TARGET).xst : Makefile $(TARGET).prj
-	@truncate -s0 $(TARGET).xst
-	@echo set -tmpdir "xst/projnav.tmp" >> $(TARGET).xst
-	@echo set -xsthdpdir "xst" >> $(TARGET).xst
-	@echo run >> $(TARGET).xst
-	@echo "$$XST_SYNTH_OPTS)" >> $(TARGET).xst
+# The tools run in build/<board>/, so the sources are two levels up
+build/%/design.prj: | build/%
+	@for i in $(filter %.v,$^); do echo "verilog work \"../../$$i\""; done > $@
+	@for i in $(filter %.vhd,$^); do echo "vhdl work \"../../$$i\""; done >> $@
 
-xst : 
-	mkdir -p xst
-
-xst/projnav.tmp : xst
-	mkdir -p xst/projnav.tmp
+build/%/design.xst: Makefile build/%/design.prj
+	@echo "$$XST_SCRIPT" > $@
 
 #synthesize
-$(TARGET).syr $(TARGET).ngc : $(TARGET).xst xst xst/projnav.tmp
-	$(call run_xilinx_environment,xst -intstyle ise -ifn $(TARGET).xst -ofn $(TARGET).syr)
-
+build/%/design.syr build/%/design.ngc: build/%/design.xst
+	mkdir -p $(@D)/xst/projnav.tmp
+	$(call run_xilinx_in,$(@D),xst -intstyle ise -ifn design.xst -ofn design.syr)
 
 #translate
-$(TARGET).ngd : $(TARGET).syr $(TARGET).ngc $(UCF)
-	$(call run_xilinx_environment, ngdbuild -sd coregen_files -intstyle ise -dd _ngo -nt timestamp -uc $(UCF) -p $(PART)-$(PACKAGE)-$(SPEED) $(TARGET).ngc $(TARGET).ngd)
+build/%/design.ngd: build/%/design.ngc
+	$(call run_xilinx_in,$(@D),ngdbuild -sd ../../coregen_files -intstyle ise -dd _ngo -nt timestamp -uc ../../$(filter %.ucf,$^) -p $(PART)-$(PACKAGE)-$(SPEED) design.ngc design.ngd)
 
 #map
-$(TARGET)_map.ncd : $(TARGET).ngd
-	$(call run_xilinx_environment,map -p $(PART)-$(PACKAGE)-$(SPEED) -w -logic_opt off -ol high -t 1 -register_duplication off -global_opt off -mt off -cm area -ir off -power off -o $(TARGET)_map.ncd $(TARGET).ngd $(TARGET).pcf)
+build/%/design_map.ncd build/%/design.pcf: build/%/design.ngd
+	$(call run_xilinx_in,$(@D),map -p $(PART)-$(PACKAGE)-$(SPEED) -w -logic_opt off -ol high -t 1 -register_duplication off -global_opt off -mt off $(MAP_FAMILY_OPTS) -ir off -power off -o design_map.ncd design.ngd design.pcf)
 
 #place and route
-$(TARGET).ncd : $(TARGET)_map.ncd
-	$(call run_xilinx_environment,par -w -intstyle ise -ol high -mt off $(TARGET)_map.ncd $(TARGET).ncd, $(TARGET).pcf)
+build/%/design.ncd: build/%/design_map.ncd build/%/design.pcf
+	$(call run_xilinx_in,$(@D),par -w -intstyle ise -ol high -mt off design_map.ncd design.ncd design.pcf)
 
-$(TARGET).ut:
-	echo "$$BITGEN_OPTS" > $(TARGET).ut
+build/%/design.ut: Makefile | build/%
+	@echo "$$BITGEN_OPTS" > $@
 
 #timing report
-$(TARGET).twx $(TARGET).twr : $(TARGET).ncd
-	$(call run_xilinx_environment,trce -intstyle ise -v 3 -s $(SPEED) -n 3 -fastpaths -xml $(TARGET).twx $(TARGET).ncd -o $(TARGET).twr $(TARGET).pcf)
+build/%/design.twx build/%/design.twr: build/%/design.ncd
+	$(call run_xilinx_in,$(@D),trce -intstyle ise -v 3 -s $(SPEED) -n 3 -fastpaths -xml design.twx design.ncd -o design.twr design.pcf)
 
 #programming file
-$(TARGET).bit : $(TARGET).ut $(TARGET).ncd
-	$(call run_xilinx_environment,bitgen -intstyle ise -f $(TARGET).ut $(TARGET).ncd)
+build/%/design.bit: build/%/design.ut build/%/design.ncd
+	$(call run_xilinx_in,$(@D),bitgen -intstyle ise -f design.ut design.ncd)
 
+build/%/plan_ahead.tcl: build/%/design.syr build/%/design.twx build/%/design.ncd
+	@echo "start_gui" > $@
+	@echo "create_project tmp_proj /tmp/tmp_proj -part $(PART) -force" >> $@
+	@echo "set_property design_mode GateLvl [current_fileset]" >> $@
+	@echo "add_files -norecurse design.ngc" >> $@
+	@echo "import_files -force -norecurse" >> $@
+	@echo "import_files -fileset constrs_1 -force -norecurse ../../$(filter %.ucf,$^)" >> $@
+	@echo "import_as_run -run impl_1 -twx design.twx design.ncd" >> $@
 
-$(PAF) : $(TARGET).syr $(UCF) $(TARGET).twx $(TARGET).ncd
-	@echo "start_gui" > $(PAF)
-	@echo "create_project tmp_proj /tmp/tmp_proj -part $(PART) -force" >> $(PAF)
-	@echo "set_property design_mode GateLvl [current_fileset]" >> $(PAF)
-	@echo "add_files -norecurse $(TARGET).ngc" >> $(PAF)
-	@echo "import_files -force -norecurse" >> $(PAF)
-	@echo "import_files -fileset constrs_1 -force -norecurse $(UCF)" >> $(PAF)
-	@echo "import_as_run -run impl_1 -twx $(TARGET).twx $(TARGET).ncd" >> $(PAF)
-	#@echo "open_run impl_1" >> $(PAF)
-	#@echo "reset_run impl_1" >> $(PAF)
-	#@echo "launch_runs impl_1" >> $(PAF)
-	#@echo "wait_on_run impl_1" >> $(PAF)
-	#@echo "report_drc -name drc_1" >> $(PAF)
-
-plan_ahead : $(PAF)
-	$(call run_xilinx_environment, planAhead -source $(PAF))
+plan_ahead_%: build/%/plan_ahead.tcl
+	$(call run_xilinx_in,build/$*,planAhead -source plan_ahead.tcl)
 
 xilinx_bash :
 	$(call run_xilinx_environment, bash)
-    
-$(CGF): 
-	echo "$$COREGEN_OPTS" > $(CGF)
 
-coregen : $(CGF)
-	$(call run_xilinx_environment, coregen -p $(CGF))
+# Coregen GUI project for the ML505 cores
+define COREGEN_OPTS
+SET addpads = false
+SET asysymbol = true
+SET busformat = BusFormatAngleBracketNotRipped
+SET createndf = false
+SET designentry = VHDL
+SET device = xc5vlx50t
+SET devicefamily = virtex5
+SET flowvendor = Other
+SET formalverification = false
+SET foundationsym = false
+SET implementationfiletype = Ngc
+SET package = ff1136
+SET removerpms = false
+SET simulationfiles = Behavioral
+SET speedgrade = -1
+SET verilogsim = false
+SET vhdlsim = true
+SET workingdirectory = ./tmp/
+endef
+export COREGEN_OPTS
 
-fpga_target : $(TARGET).bit
-	djtgcfg prog -d JtagHs1 -i 4 -f $(TARGET).bit
+ml505_coregen.cgp:
+	echo "$$COREGEN_OPTS" > $@
 
-all: $(TARGET).bit $(TARGET).twr
+coregen : ml505_coregen.cgp
+	$(call run_xilinx_environment, coregen -p ml505_coregen.cgp)
+
+program_ml505: build/ml505/design.bit
+	djtgcfg prog -d JtagHs1 -i 4 -f $<
+
+program_ac701: build/ac701/design.bit
+	djtgcfg prog -d JtagSmt1 -i 0 -f $<
+
+clean_%:
+	rm -rf build/$*
+
 clean:
-	rm -f $(TARGET).prj $(TARGET).xst $(TARGET).syr $(TARGET).ngc $(TARGET).bld $(TARGET).ngd $(TARGET).ngr $(TARGET)_xst.xrpt $(TARGET)_ngdbuild.xrpt $(TARGET)_map.map  $(TARGET)_map.mrp $(TARGET)_map.ncd $(TARGET)_map.ngm $(TARGET).pcf $(TARGET)_summary.xml $(TARGET)_usage.xml $(TARGET).ncd $(TARGET).pad $(TARGET).par $(TARGET).ptwx $(TARGET).unroutes $(TARGET).xpi $(TARGET)_pad.csv $(TARGET)_pad.txt $(TARGET).bgn $(TARGET).bit $(TARGET).drc $(TARGET).ut usage_statistics_webtalk.html webtalk.log $(TARGET)_bitgen.xwbt $(TARGET).twr $(TARGET).twx $(TARGET)_plan_ahead_project_init.tcl planAhead.jou planAhead.log
-	rm -rf xlnx_auto_0_xdb xst/projnav.tmp xst _xmsgs _ngo
-	rm -f *.lso *.xrpt
+	rm -rf build
 	$(MAKE) -C myhdl clean
 	$(MAKE) -C coregen_files clean
-	
+
+# Keep the intermediate files of the pattern rules
+.SECONDARY:
+
+.PHONY: all $(BOARDS) xilinx_bash coregen program_ml505 program_ac701 clean
