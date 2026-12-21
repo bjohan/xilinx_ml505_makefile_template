@@ -1,14 +1,13 @@
 import random
 import xtb, xeth
-from myhdl import block, Signal, intbv
+from myhdl import block
 from component_axi4s_ethernet_layer import axi4s_ethernet_layer
 
-# GMII frames with good and bad FCS arrive 12 cycles apart. For good frames the
-# ethertype and payload come out; bad frames are dropped.
+# Frames (dst .. FCS) with good and bad FCS arrive 12 cycles apart. For good frames
+# the ethertype and payload come out; bad frames are dropped.
 @block
 def bench(reset, clk, i, o):
-    rxdata, rx_dv = Signal(intbv(0)[8:]), Signal(False)
-    return xeth.gmii(i, rxdata, rx_dv), axi4s_ethernet_layer(reset, clk, rxdata, rx_dv, o)
+    return axi4s_ethernet_layer(reset, clk, i, o)
 
 def run(seed, pattern, trace):
     rnd = random.Random(seed)

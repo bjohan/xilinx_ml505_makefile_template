@@ -7,9 +7,8 @@ from component_axi4s_receive_ethernet import axi4s_receive_ethernet
 # out without FCS; bad frames are dropped.
 @block
 def bench(reset, clk, i, o):
-    rxdata, rx_dv = Signal(intbv(0)[8:]), Signal(False)
-    packetLength = Signal(intbv(0)[16:])
-    return xeth.gmii(i, rxdata, rx_dv), axi4s_receive_ethernet(reset, clk, rxdata, rx_dv, o, packetLength)
+    packetLength, badFrame = Signal(intbv(0)[16:]), Signal(False)
+    return axi4s_receive_ethernet(reset, clk, i, o, packetLength, badFrame)
 
 def run(seed, pattern, trace):
     rnd = random.Random(seed)

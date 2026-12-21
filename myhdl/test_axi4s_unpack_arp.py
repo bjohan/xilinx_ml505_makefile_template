@@ -3,6 +3,7 @@ from interface_axi4s import Axi4sInterface, tbReceiveSequence
 from component_axi4s_receive_ethernet import axi4s_receive_ethernet
 from component_axi4s_unpack_ethernet import axi4s_unpack_ethernet
 from component_axi4s_unpack_arp import axi4s_unpack_arp
+from component_axi4s_ethernet_valid_framer import axi4s_ethernet_valid_framer
 import struct
 
 def load_phy_capture(fn):
@@ -27,6 +28,9 @@ def test_axi4s_unpack_arp():
     reset = ResetSignal(0, active=1, isasync=False)
     rxdata = Signal(intbv(0)[8:])
     rx_dv = Signal(False)
+    framed = Axi4sInterface(8)
+    badFrame = Signal(False)
+    framer_inst = axi4s_ethernet_valid_framer(reset, clk, rxdata, rx_dv, framed)
     packetLength = Signal(intbv(0)[16:])
 
     receivedFrames = Axi4sInterface(8)
@@ -54,8 +58,8 @@ def test_axi4s_unpack_arp():
     arpHeaderReady = Signal(True)
 
     axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk,
-        rxdata, rx_dv, receivedFrames,
-        packetLength)
+        framed, receivedFrames,
+        packetLength, badFrame)
     axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk,
         receivedFrames, ethernetPayload,
         dst, src, etherType,
@@ -115,7 +119,7 @@ def test_axi4s_unpack_arp():
         yield tbReceiveSequence(clk, arpPayload, [0]*18, [0]*17+[1], [0]*18)
         raise StopSimulation("Simulation ended successfully")
 
-    return (clkgen, monitor, gen_reset, write, read,
+    return (clkgen, framer_inst, monitor, gen_reset, write, read,
             axi4s_receive_ethernet_inst, axi4s_unpack_ethernet_inst, axi4s_unpack_arp_inst)
 
 tb = test_axi4s_unpack_arp()

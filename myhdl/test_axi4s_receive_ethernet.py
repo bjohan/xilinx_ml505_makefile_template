@@ -1,6 +1,7 @@
 from myhdl import *
 from interface_axi4s import Axi4sInterface, tbTransmitSequence, tbReceiveSequence
 from component_axi4s_receive_ethernet import axi4s_receive_ethernet
+from component_axi4s_ethernet_valid_framer import axi4s_ethernet_valid_framer
 import struct
 
 test_data =     []
@@ -62,12 +63,15 @@ def test_axi4s_receive_ethernet():
    
     rxdata = Signal(intbv(0)[8:])
     rx_dv = Signal(False)
+    framed = Axi4sInterface(8)
+    badFrame = Signal(False)
+    framer_inst = axi4s_ethernet_valid_framer(reset, clk, rxdata, rx_dv, framed)
 
     valids = Axi4sInterface(8);
 
 
     packetLength = Signal(intbv(0)[16:])
-    axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk, rxdata, rx_dv, valids, packetLength)
+    axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk, framed, valids, packetLength, badFrame)
     
     @always(delay(10))
     def clkgen():
@@ -112,7 +116,7 @@ def test_axi4s_receive_ethernet():
             
 
 
-    return clkgen, gen_reset, monitor, axi4s_receive_ethernet_inst, write, read
+    return clkgen, framer_inst, gen_reset, monitor, axi4s_receive_ethernet_inst, write, read
 
 
 

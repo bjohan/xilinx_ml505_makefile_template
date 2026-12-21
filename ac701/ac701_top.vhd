@@ -1,6 +1,8 @@
 -- AC701 top level: application_test_str over the USB-UART at 115200 baud.
--- No Ethernet data path yet (the PHY is RGMII); MDIO and the PHY reset are connected.
--- GPIO outputs 3:0 drive the LEDs; inputs 3:0 read the DIP switches, 12:8 the buttons
+-- Ethernet: ethernet_echo sends every good frame back to its sender, from
+-- 02:00:00:00:00:01, over RGMII at 1 Gb/s. LED 3 toggles for each good frame
+-- received, LED 2 for each dropped one. MDIO and the PHY reset are connected.
+-- GPIO outputs 1:0 drive LEDs 1:0; inputs 3:0 read the DIP switches, 12:8 the buttons
 -- N, E, S, W, C. Debug core 1 sees the GPIO inputs. The character display is written
 -- only, so RW is low. The XADC samples temperature, VCCINT, VCCAUX, VCCBRAM and VP/VN
 -- continuously, with calibration, at ADCCLK = 125 MHz / 5 = 25 MHz.
@@ -27,12 +29,18 @@ entity ac701_top is
         lcd_e : out std_logic;
         lcd_rs : out std_logic;
         lcd_rw : out std_logic;
-        vp, vn : in std_logic
+        vp, vn : in std_logic;
+        rgmii_rxc : in std_logic;
+        rgmii_rx_ctl : in std_logic;
+        rgmii_rxd : in std_logic_vector(3 downto 0);
+        rgmii_txc : out std_logic;
+        rgmii_tx_ctl : out std_logic;
+        rgmii_txd : out std_logic_vector(3 downto 0)
     );
 end ac701_top;
 
 architecture rtl of ac701_top is
-    signal clk, locked, rst : std_logic;
+    signal clk, clk_200, locked, rst : std_logic;
 
     signal rx_data : unsigned(7 downto 0);
     signal rx_valid, rx_ready : std_logic;
@@ -52,10 +60,19 @@ architecture rtl of ac701_top is
     signal drp_di, drp_do : unsigned(15 downto 0);
     signal drp_do_slv : std_logic_vector(15 downto 0);
     signal drp_en, drp_we, drp_rdy : std_logic;
+
+    -- Our MAC, 02:00:00:00:00:01; fields are sent lowest byte first
+    constant mac : unsigned(47 downto 0) := x"010000000002";
+    signal clk_rx : std_logic;
+    signal rst_rx_meta, rst_rx : std_logic := '1';
+    signal gmii_rxd, gmii_txd : unsigned(7 downto 0);
+    signal gmii_rx_dv, gmii_tx_en, gmii_tx_er : std_logic;
+    signal good_frame, bad_frame : std_logic;
+    signal good_toggle, bad_toggle : std_logic := '0';
 begin
     i_clk : entity work.ac701_clk
     port map (sysclk_p => sysclk_p, sysclk_n => sysclk_n, rst => cpu_reset,
-              clk_125 => clk, locked => locked);
+              clk_125 => clk, clk_200 => clk_200, locked => locked);
     rst <= cpu_reset or not locked;
 
     i_rs232rx : entity work.rs232rx
@@ -89,7 +106,37 @@ begin
     port map (t => mdio_tristate, io => phy_mdio, i => mdio_to_phy, o => mdio_from_phy);
     phy_reset_n <= '1';
 
-    led <= std_logic_vector(gpo(3 downto 0));
+    -- The reset, synchronous to the receive clock
+    process (clk_rx)
+    begin
+        if rising_edge(clk_rx) then
+            rst_rx_meta <= rst;
+            rst_rx <= rst_rx_meta;
+        end if;
+    end process;
+
+    i_rgmii_rx : entity work.rgmii_rx
+    port map (refclk => clk_200, rst => rst, rgmii_rxc => rgmii_rxc, rgmii_rx_ctl => rgmii_rx_ctl, rgmii_rxd => rgmii_rxd,
+              clk_rx => clk_rx, rxd => gmii_rxd, rx_dv => gmii_rx_dv);
+
+    i_echo : entity work.ethernet_echo
+    port map (reset_rx => rst_rx, clk_rx => clk_rx, rxd => gmii_rxd, rx_dv => gmii_rx_dv,
+              reset => rst, clk => clk, txd => gmii_txd, tx_en => gmii_tx_en, tx_er => gmii_tx_er,
+              mac => mac, goodFrame => good_frame, badFrame => bad_frame);
+
+    i_rgmii_tx : entity work.rgmii_tx
+    port map (clk => clk, txd => gmii_txd, tx_en => gmii_tx_en, tx_er => gmii_tx_er,
+              rgmii_txc => rgmii_txc, rgmii_tx_ctl => rgmii_tx_ctl, rgmii_txd => rgmii_txd);
+
+    process (clk)
+    begin
+        if rising_edge(clk) then
+            good_toggle <= good_toggle xor good_frame;
+            bad_toggle <= bad_toggle xor bad_frame;
+        end if;
+    end process;
+
+    led <= good_toggle & bad_toggle & std_logic_vector(gpo(1 downto 0));
     lcd_db <= std_logic_vector(lcd_data);
     lcd_rw <= '0';
 

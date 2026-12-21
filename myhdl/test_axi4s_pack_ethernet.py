@@ -6,6 +6,7 @@ from component_axi4s_unpack_arp import axi4s_unpack_arp
 from component_axi4s_pack_arp import axi4s_pack_arp
 from component_axi4s_pack_ethernet import axi4s_pack_ethernet
 from component_axi4s_prepender import axi4s_prepender
+from component_axi4s_ethernet_valid_framer import axi4s_ethernet_valid_framer
 import struct
 
 test_data =     []
@@ -61,6 +62,9 @@ def test_axi4s_pack_ethernet():
    
     rxdata = Signal(intbv(0)[8:])
     rx_dv = Signal(False)
+    framed = Axi4sInterface(8)
+    badFrame = Signal(False)
+    framer_inst = axi4s_ethernet_valid_framer(reset, clk, rxdata, rx_dv, framed)
 
     valids = Axi4sInterface(8);
     ethernetPayload = Axi4sInterface(8);
@@ -80,7 +84,7 @@ def test_axi4s_pack_ethernet():
 
 
     packetLength = Signal(intbv(0)[16:])
-    axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk, rxdata, rx_dv, valids, packetLength)
+    axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk, framed, valids, packetLength, badFrame)
     axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk, valids, ethernetPayload, dst, src, etherType, ethernetHeaderValid, ethernetHeaderReady)
     
     # pack_ethernet expects the ethertype at the head of the stream, as axi4s_ethernet_layer outputs it
@@ -131,7 +135,7 @@ def test_axi4s_pack_ethernet():
             rxdata.next = d
             yield clk.posedge
 
-    return clkgen, gen_reset, monitor, axi4s_receive_ethernet_inst, axi4s_unpack_ethernet_inst, axi4s_pack_ethernet_inst, axi4s_prepender_inst, write, read
+    return clkgen, framer_inst, gen_reset, monitor, axi4s_receive_ethernet_inst, axi4s_unpack_ethernet_inst, axi4s_pack_ethernet_inst, axi4s_prepender_inst, write, read
 
 
 

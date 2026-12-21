@@ -42,3 +42,27 @@ NET "lcd_db<7>" LOC = "L22" | IOSTANDARD = LVCMOS33; #LCD_DB7_LS
 # XADC dedicated analog input
 NET "vp" LOC = "N12"; #VP_0
 NET "vn" LOC = "P11"; #VN_0
+
+# RGMII to the 88E1116R, bank 13 at 1.8 V; data and control are HSTL as in UG952,
+# with the bank's reference made inside the FPGA. The PHY delays both clocks by 2 ns, so
+# received data is valid at least 1.2 ns before and after each RXC edge. The receive
+# clock and ours are not related, so paths between them are not analyzed.
+NET "rgmii_rxc" LOC = "U21" | IOSTANDARD = LVCMOS18; #PHY_RX_CLK
+NET "rgmii_rx_ctl" LOC = "U14" | IOSTANDARD = HSTL_I_18; #PHY_RX_CTRL
+NET "rgmii_rxd<0>" LOC = "U17" | IOSTANDARD = HSTL_I_18; #PHY_RXD0
+NET "rgmii_rxd<1>" LOC = "V17" | IOSTANDARD = HSTL_I_18; #PHY_RXD1
+NET "rgmii_rxd<2>" LOC = "V16" | IOSTANDARD = HSTL_I_18; #PHY_RXD2
+NET "rgmii_rxd<3>" LOC = "V14" | IOSTANDARD = HSTL_I_18; #PHY_RXD3
+NET "rgmii_txc" LOC = "U22" | IOSTANDARD = LVCMOS18 | SLEW = FAST; #PHY_TX_CLK
+NET "rgmii_tx_ctl" LOC = "T15" | IOSTANDARD = HSTL_I_18; #PHY_TX_CTRL
+NET "rgmii_txd<0>" LOC = "U16" | IOSTANDARD = HSTL_I_18; #PHY_TXD0
+NET "rgmii_txd<1>" LOC = "U15" | IOSTANDARD = HSTL_I_18; #PHY_TXD1
+NET "rgmii_txd<2>" LOC = "T18" | IOSTANDARD = HSTL_I_18; #PHY_TXD2
+NET "rgmii_txd<3>" LOC = "T17" | IOSTANDARD = HSTL_I_18; #PHY_TXD3
+CONFIG INTERNAL_VREF_BANK13 = 0.90;
+NET "rgmii_rxc" TNM_NET = "rgmii_rxc";
+TIMESPEC "TS_rgmii_rxc" = PERIOD "rgmii_rxc" 8 ns HIGH 50 %;
+NET "rgmii_rx_ctl" OFFSET = IN 1.2 ns VALID 2.4 ns BEFORE "rgmii_rxc" RISING;
+NET "rgmii_rx_ctl" OFFSET = IN 1.2 ns VALID 2.4 ns BEFORE "rgmii_rxc" FALLING;
+NET "rgmii_rxd<*>" OFFSET = IN 1.2 ns VALID 2.4 ns BEFORE "rgmii_rxc" RISING;
+NET "rgmii_rxd<*>" OFFSET = IN 1.2 ns VALID 2.4 ns BEFORE "rgmii_rxc" FALLING;

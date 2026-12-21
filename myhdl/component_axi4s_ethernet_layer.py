@@ -6,7 +6,7 @@ from component_axi4s_unpack_ethernet import axi4s_unpack_ethernet
 from component_axi4s_prepender import axi4s_prepender
 
 @block
-def axi4s_ethernet_layer(reset, clk, rxdata, rxdv, o):
+def axi4s_ethernet_layer(reset, clk, i, o):
     rxeth = Axi4sInterface(8)
     packetLength = Signal(intbv(0)[16:])
 
@@ -18,13 +18,14 @@ def axi4s_ethernet_layer(reset, clk, rxdata, rxdv, o):
 
     headerValid = Signal(True)
     headerReady = Signal(True)
+    badFrame = Signal(False)
 
     packetLength = Signal(intbv(0)[16:])
 
 
     #eth_layer = Axi4sInterface(8)
 
-    i_recive_ethernet = axi4s_receive_ethernet(reset, clk, rxdata, rxdv, rxeth, packetLength)
+    i_recive_ethernet = axi4s_receive_ethernet(reset, clk, i, rxeth, packetLength, badFrame)
     i_axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk, rxeth, rxeth_payload, dst, src, etherType, headerValid, headerReady)
     i_axi4s_prepender_inst = axi4s_prepender(reset, clk, rxeth_payload, o, etherType)
     

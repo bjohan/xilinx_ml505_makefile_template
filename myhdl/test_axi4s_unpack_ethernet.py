@@ -2,6 +2,7 @@ from myhdl import *
 from interface_axi4s import Axi4sInterface, tbTransmitSequence, tbReceiveSequence
 from component_axi4s_receive_ethernet import axi4s_receive_ethernet
 from component_axi4s_unpack_ethernet import axi4s_unpack_ethernet
+from component_axi4s_ethernet_valid_framer import axi4s_ethernet_valid_framer
 import struct
 
 test_data =     [0xA0, 0xA1, 0xA2, 0xA3, 0xB0, 0xB1, 0xB2, 0xB3, 0xC0, 0xC1, 0xC2, 0xC3, 0xaa, 0xbb, 0xcc]
@@ -59,6 +60,9 @@ def test_axi4s_unpack_ethernet():
    
     rxdata = Signal(intbv(0)[8:])
     rx_dv = Signal(False)
+    framed = Axi4sInterface(8)
+    badFrame = Signal(False)
+    framer_inst = axi4s_ethernet_valid_framer(reset, clk, rxdata, rx_dv, framed)
 
     valids = Axi4sInterface(8);
     payload = Axi4sInterface(8);
@@ -71,7 +75,7 @@ def test_axi4s_unpack_ethernet():
     headerReady = Signal(True)
 
     packetLength = Signal(intbv(0)[16:])
-    axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk, rxdata, rx_dv, valids, packetLength)
+    axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk, framed, valids, packetLength, badFrame)
     axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk, valids, payload, dst, src, etherType, headerValid, headerReady)
     
     @always(delay(10))
@@ -116,7 +120,7 @@ def test_axi4s_unpack_ethernet():
             rxdata.next = d
             yield clk.posedge
 
-    return clkgen, gen_reset, monitor, axi4s_receive_ethernet_inst, axi4s_unpack_ethernet_inst, write, read
+    return clkgen, framer_inst, gen_reset, monitor, axi4s_receive_ethernet_inst, axi4s_unpack_ethernet_inst, write, read
 
 
 

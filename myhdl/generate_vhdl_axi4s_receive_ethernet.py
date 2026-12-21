@@ -10,14 +10,14 @@ def convert_axi4s_receive_ethernet(hdl):
 
 
 
-    rxdata = Signal(intbv(0)[8:])
-    rx_dv = Signal(False)
+    i = Axi4sInterface(8)
+    badFrame = Signal(False)
 
     valids = Axi4sInterface(8);
 
 
     packetLength = Signal(intbv(0)[16:])
-    axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk, rxdata, rx_dv, valids, packetLength)
+    axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk, i, valids, packetLength, badFrame)
 
     axi4s_receive_ethernet_inst.convert(hdl=hdl);
 
