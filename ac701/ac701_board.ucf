@@ -38,3 +38,7 @@ NET "lcd_db<4>" LOC = "L25" | IOSTANDARD = LVCMOS33; #LCD_DB4_LS
 NET "lcd_db<5>" LOC = "M24" | IOSTANDARD = LVCMOS33; #LCD_DB5_LS
 NET "lcd_db<6>" LOC = "M25" | IOSTANDARD = LVCMOS33; #LCD_DB6_LS
 NET "lcd_db<7>" LOC = "L22" | IOSTANDARD = LVCMOS33; #LCD_DB7_LS
+
+# XADC dedicated analog input
+NET "vp" LOC = "N12"; #VP_0
+NET "vn" LOC = "P11"; #VN_0

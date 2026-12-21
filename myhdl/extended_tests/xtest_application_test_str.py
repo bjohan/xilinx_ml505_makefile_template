@@ -6,9 +6,10 @@ from xtest_mdio_interface import phy
 from xtest_function_mdio_interface import word
 
 # The whole application as the PC sees it (functions/interface.py). Debug cores sit
-# at addresses 1 and 3, the MDIO interface at 5, the GPIO at 7, the LCD display at 9.
-# The PC sends a broadcast [FF], MDIO commands to [5, ...], GPIO requests to [7, ...],
-# text to [9, ...] and a frame to an unknown address. Every function answers the
+# at addresses 1 and 3, the MDIO interface at 5, the GPIO at 7, the LCD display at 9,
+# the XADC at B. The PC sends a broadcast [FF], MDIO commands to [5, ...], GPIO requests
+# to [7, ...], text to [9, ...], a register read to [B, ...] (the DRP is not connected,
+# so it times out) and a frame to an unknown address. Every function answers the
 # broadcast with [address, FF, function id] (the debug cores, the GPIO and the display
 # also with their sizes), commands are answered as [address, FF, answer], and the
 # broadcast and the unknown frame come back unchanged.
@@ -20,7 +21,9 @@ def bench(reset, clk, i, o, regs, frames):
     debug0 = Signal(modbv(0x1234)[16:])
     gpo, gpi = Signal(intbv(0)[8:]), Signal(intbv(GPI)[13:])
     lcd_data, lcd_e, lcd_rs = Signal(intbv(0)[4:]), Signal(False), Signal(False)
-    return (application_test_str(reset, clk, i, o, mdio_in, mdio_out, mdio_t, mdc, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs),
+    drp_addr, drp_di, drp_do = Signal(intbv(0)[7:]), Signal(intbv(0)[16:]), Signal(intbv(0)[16:])
+    drp_en, drp_we, drp_rdy = Signal(False), Signal(False), Signal(False)
+    return (application_test_str(reset, clk, i, o, mdio_in, mdio_out, mdio_t, mdc, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy),
             phy(mdc, mdio_out, mdio_t, mdio_in, regs, frames))
 
 def run(seed, pattern, trace):
@@ -51,12 +54,15 @@ def run(seed, pattern, trace):
     text = [rnd.randrange(0x20, 0x7F) for _ in range(rnd.randint(1, 2))]
     inputs.append([9, 0x01] + text)
     lcd.append([9, 0xFF] + list(struct.pack("<II", len(text), (2 << 16) | 16)))
-    inputs.append([0x0B, 0x42, 0x43])
+    reg = rnd.randrange(0x80)
+    inputs.append([0x0B] + list(struct.pack("<I", reg)))
+    xadc = [[0x0B, 0xFF, 5], [0x0B, 0xFF] + list(struct.pack("<I", reg | 0x100))]
+    inputs.append([0x0D, 0x42, 0x43])
     debug0 = [[1, 0xFF, 1], [1, 0xFF] + list(struct.pack("<III", 1, 16, 1024)) + [0, 0]]
     debug1 = [[3, 0xFF, 1], [3, 0xFF] + list(struct.pack("<III", 1, 4, 4096)) + [0]]
-    echo = [[0xFF], [0x0B, 0x42, 0x43]]
+    echo = [[0xFF], [0x0D, 0x42, 0x43]]
     xtb.run_stream("application_test_str", bench, lambda reset, clk, i, o: (reset, clk, i, o, regs, frames),
-                   inputs, debug0 + debug1 + mdio + gpio + lcd + echo, pattern, seed, interleave={0: [debug0, debug1, mdio, gpio, lcd, echo]},
+                   inputs, debug0 + debug1 + mdio + gpio + lcd + xadc + echo, pattern, seed, interleave={0: [debug0, debug1, mdio, gpio, lcd, xadc, echo]},
                    bubbles_fixed=10**6, word_cycles=1500, trace=trace)
 
 if __name__ == "__main__":

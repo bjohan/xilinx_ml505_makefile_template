@@ -32,11 +32,17 @@ def interactive_application_test(conn):
     lcd_data = Signal(intbv(0)[4:])
     lcd_e = Signal(False)
     lcd_rs = Signal(False)
+    drp_addr = Signal(intbv(0)[7:])
+    drp_di = Signal(intbv(0)[16:])
+    drp_do = Signal(intbv(0)[16:])
+    drp_en = Signal(False)
+    drp_we = Signal(False)
+    drp_rdy = Signal(False)
     counter = Signal(modbv(0)[8:])
 
     i_stdin = tcp_rx(reset, clk, streamIn, conn)
     i_axi4s_last_deescaper = axi4s_last_deescaper(reset, clk, streamIn, streamInDeescaped, frameError, 0xc0, 0x03)
-    application_test_str_inst = application_test_str(reset, clk, streamInDeescaped, streamOut, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs)
+    application_test_str_inst = application_test_str(reset, clk, streamInDeescaped, streamOut, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy)
     i_axi4s_last_escaper = axi4s_last_escaper(reset, clk, streamOut, streamOutEscaped, 0xc0, 0x03)
     i_stdout = tcp_tx(reset, clk, streamOutEscaped, conn)
 

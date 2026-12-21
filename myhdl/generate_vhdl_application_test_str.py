@@ -20,7 +20,13 @@ def convert_axi4s_application_test_str(hdl):
     lcd_data = Signal(intbv(0)[4:])
     lcd_e = Signal(False)
     lcd_rs = Signal(False)
-    application_test_str_inst = application_test_str(reset, clk, streamIn, streamOut, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs)
+    drp_addr = Signal(intbv(0)[7:])
+    drp_di = Signal(intbv(0)[16:])
+    drp_do = Signal(intbv(0)[16:])
+    drp_en = Signal(False)
+    drp_we = Signal(False)
+    drp_rdy = Signal(False)
+    application_test_str_inst = application_test_str(reset, clk, streamIn, streamOut, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy)
 
     application_test_str_inst.convert(hdl=hdl);
 

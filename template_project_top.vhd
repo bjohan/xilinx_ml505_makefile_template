@@ -119,6 +119,8 @@ architecture Behavioral of template_project_top is
     signal debug0 : unsigned(15 downto 0);
     signal gpo : unsigned(7 downto 0);
     signal gpi : unsigned(12 downto 0);
+    signal drp_do : unsigned(15 downto 0);
+    signal drp_rdy : std_logic;
 
     signal cdc_in : std_logic_vector(11 downto 0);
     signal cdc_out : std_logic_vector(11 downto 0);
@@ -245,8 +247,19 @@ begin
             -- the ML505 LCD pins are not verified yet
             lcd_data => open,
             lcd_e => open,
-            lcd_rs => open
+            lcd_rs => open,
+
+            -- no SYSMON yet; register accesses answer "no DRDY"
+            drp_addr => open,
+            drp_di => open,
+            drp_do => drp_do,
+            drp_en => open,
+            drp_we => open,
+            drp_rdy => drp_rdy
         );
+
+    drp_do <= (others => '0');
+    drp_rdy <= '0';
 
     -- GPIO: outputs to the free LEDs; inputs from all DIP switches and the buttons
     user_led <= std_logic_vector(gpo(2 downto 0));
