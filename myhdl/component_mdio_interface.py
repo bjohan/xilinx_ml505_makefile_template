@@ -9,7 +9,7 @@ def mdio_interface(reset, clk, ir, o, t, mdc, rw, phyAddr, regAddr, dataWrite, d
     start = Signal(modbv(1)[2:])
     write = Signal(modbv(1)[2:])
     read = Signal(modbv(2)[2:])
-    turnAround = Signal(modbv(1)[2:])
+    turnAround = Signal(modbv(2)[2:])
     state = Signal(t_State.S_IDLE)
 
     if len(phyAddr) != 5:
@@ -67,17 +67,20 @@ def mdio_interface(reset, clk, ir, o, t, mdc, rw, phyAddr, regAddr, dataWrite, d
                         mdcs.next = True
                    
                 if baudTick: 
-                    currentBit.next = currentBit+1
                     o.next = completeWord[totalBits-1]
                     completeWord.next = completeWord << 1
-                    if currentBit+1 == totalBits:
+                    # One extra MDC period so the PHY clocks in the last bit
+                    if currentBit == totalBits:
                         busy.next = 0
                         state.next = t_State.S_IDLE
                         t.next = 0
+                        o.next = 1
+                    else:
+                        currentBit.next = currentBit+1
                     if currentBit == commandBits and readFlag:
                         t.next = 1
                         o.next = 1
-                    if currentBit > commandBits+1 and readFlag:
+                    if currentBit > commandBits+1 and currentBit < totalBits and readFlag:
                         dataReads.next = dataReads << 1
                         dataReads.next[0] = i
 

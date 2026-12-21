@@ -24,7 +24,8 @@ def test_configurable_trigger():
     def monitor():
         for nclk in range(100):
             yield clk.posedge
-        raise StopSimulation("Too many clk cycles elapsed, increase nclk if needed")
+        print("Simulation did not end successfully: too many clk cycles elapsed, increase nclk if needed")
+        quit(-1)
 
     @instance
     def write():
@@ -42,6 +43,11 @@ def test_configurable_trigger():
         for b in range(16):
             dataIn.next = b
             yield clk.posedge
+            # trigger when all bits selected by care equal compare
+            expected = ((b ^ compare) & care) == 0
+            if trigged != expected:
+                print("dataIn", bin(b), "trigged was", trigged, "expected", expected)
+                quit(-1)
 
         for i in range(3):
             yield clk.posedge

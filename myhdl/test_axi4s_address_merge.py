@@ -41,7 +41,8 @@ def test_axi4s_address_merge():
     def monitor():
         for j in range(100):
             yield clk.negedge;
-        raise StopSimulation("Ending simulations after 100 cycles");
+        print("Simulation did not end successfully: timeout after 100 cycles")
+        quit(-1)
 
 
     @instance
@@ -57,9 +58,12 @@ def test_axi4s_address_merge():
             while not o.transacts():
                 yield clk.posedge
             print("Out Received", o.data, " referece value ", intbv(data), " result:", o.data == data)
+            if o.data != data or o.last != last:
+                quit(-1)
             if last:
                 print()
         o.ready.next = 0;
+        raise StopSimulation("All data received")
 
     @instance
     def write_through():

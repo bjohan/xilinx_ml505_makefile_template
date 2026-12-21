@@ -1,76 +1,48 @@
 from myhdl import *
-from interface_axi4s import Axi4sInterface, tbTransmitSequence, tbReceiveSequence
+from interface_axi4s import Axi4sInterface, tbReceiveSequence
 from component_axi4s_receive_ethernet import axi4s_receive_ethernet
 from component_axi4s_unpack_ethernet import axi4s_unpack_ethernet
 from component_axi4s_unpack_arp import axi4s_unpack_arp
 from component_axi4s_pack_arp import axi4s_pack_arp
 import struct
 
-test_data =     [0xA0, 0xA1, 0xA2, 0xA3, 0xB0, 0xB1, 0xB2, 0xB3, 0xC0, 0xC1, 0xC2, 0xC3, 0xaa, 0xbb, 0xcc]
-read_data =     []
-read_last =     []
-read_delay =    []
+def load_phy_capture(fn):
+    # Each 16-bit word is one PHY byte: data in the high byte, rx_dv in bit 7
+    dat = open(fn, 'rb').read()
+    words = struct.unpack("<%dH" % (len(dat)//2), dat)
+    return [w >> 8 for w in words], [(w >> 7) & 1 for w in words]
 
-test_valid=     [1,    0,    1,    1,    1,    0,    0,    1,    1,    1,    1,    0,    0,    0,    0]
+# Noise, then a captured broadcast ARP request
+capture_data, capture_dv = load_phy_capture("tbdata/arp_request.bin")
+test_data =  [0xA0, 0xA1, 0xA2, 0xA3, 0xB0, 0xB1, 0xB2, 0xB3, 0xC0, 0xC1, 0xC2, 0xC3, 0xaa, 0xbb, 0xcc] + capture_data
+test_valid = [1,    0,    1,    1,    1,    0,    0,    1,    1,    1,    1,    0,    0,    0,    0   ] + capture_dv
 
-
-def load_binary_ethernet_file(fn):
-    test_data = [1]
-    read_data = [1]
-    read_last = [1]
-    read_delay = [1]
-
-    test_valid= [1]
-    tbdat = open(fn, 'rb')
-    dat = tbdat.read()
-    for i in range(len(dat)>>1):
-        a = struct.unpack("H", dat[i*2:i*2+2])[0]
-        valid = (a & 0x80) >> 7
-        data = a >> 8
-        test_data.append(data)
-        if valid:
-            read_data.append(data)
-        read_delay.append(0)
-        if test_valid[-1] == 1 and valid == 0:
-            read_last[-1]=1
-        read_last.append(0)
-        test_valid.append(valid)
-    return test_data[1:], read_data[1:], read_last[1:], read_delay[1:], test_valid[1:]
-
-
-
-for i in range(1):
-    td, rd, l, d, v = load_binary_ethernet_file("tbdata/arp_request.bin")
-    print("Length of test data", len(rd))
-    test_data+=td
-    read_data+=rd
-    read_last+=l
-    read_delay+=d
-    test_valid+=v
+# pack_arp should regenerate the 28 ARP bytes of the captured frame,
+# which follow the SFD (1 byte) and the ethernet header (14 bytes)
+arp_bytes = capture_data[15:43]
+arp_last = [0]*27 + [1]
+arp_delay = [0]*28
 
 @block
 def test_axi4s_pack_arp():
     clk = Signal(False)
     reset = ResetSignal(0, active=1, isasync=False)
-   
     rxdata = Signal(intbv(0)[8:])
     rx_dv = Signal(False)
+    packetLength = Signal(intbv(0)[16:])
 
-    valids = Axi4sInterface(8);
-    ethernetPayload = Axi4sInterface(8);
-    arpPayload = Axi4sInterface(8);
-    arpGenerated= Axi4sInterface(8);
-
+    receivedFrames = Axi4sInterface(8)
+    ethernetPayload = Axi4sInterface(8)
+    arpPayload = Axi4sInterface(8)
+    arpGenerated = Axi4sInterface(8)
 
     #Ethernet frame signals
     sfd = Signal(modbv(0)[8:])
     dst = Signal(modbv(0)[48:])
     src = Signal(modbv(0)[48:])
     etherType = Signal(modbv(0)[16:])
-
     ethernetHeaderValid = Signal(True)
     ethernetHeaderReady = Signal(True)
-
 
     #ARP frame signals
     hardware_type = Signal(modbv(0)[16:])
@@ -82,35 +54,37 @@ def test_axi4s_pack_arp():
     sender_ip = Signal(modbv(0)[32:])
     target_mac = Signal(modbv(0)[48:])
     target_ip = Signal(modbv(0)[32:])
-
     arpHeaderValid = Signal(True)
     arpHeaderReady = Signal(True)
 
-
-
-    packetLength = Signal(intbv(0)[16:])
-    axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk, rxdata, rx_dv, valids, packetLength)
-    axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk, valids, ethernetPayload, sfd, dst, src, etherType, ethernetHeaderValid, ethernetHeaderReady)
-    
-    axi4s_unpack_arp_inst = axi4s_unpack_arp(reset, clk, ethernetPayload, arpPayload, hardware_type, protocol_type, hardware_size, protocol_size, opcode, 
-                                                                            sender_mac, sender_ip, target_mac, target_ip, arpHeaderValid, arpHeaderReady)
-
-    axi4s_pack_arp_inst = axi4s_pack_arp(reset, clk, arpGenerated, hardware_type, protocol_type, hardware_size, protocol_size, opcode,
-                                                    sender_mac, sender_ip, target_mac, target_ip, arpHeaderValid, arpHeaderReady); 
+    axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk,
+        rxdata, rx_dv, receivedFrames,
+        packetLength)
+    axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk,
+        receivedFrames, ethernetPayload,
+        sfd, dst, src, etherType,
+        ethernetHeaderValid, ethernetHeaderReady)
+    axi4s_unpack_arp_inst = axi4s_unpack_arp(reset, clk,
+        ethernetPayload, arpPayload,
+        hardware_type, protocol_type, hardware_size, protocol_size, opcode,
+        sender_mac, sender_ip, target_mac, target_ip,
+        arpHeaderValid, arpHeaderReady)
+    axi4s_pack_arp_inst = axi4s_pack_arp(reset, clk,
+        arpGenerated,
+        hardware_type, protocol_type, hardware_size, protocol_size, opcode,
+        sender_mac, sender_ip, target_mac, target_ip,
+        arpHeaderValid, arpHeaderReady)
 
     @always(delay(10))
     def clkgen():
-        if clk:
-            clk.next = 0
-        else:
-            clk.next = 1
+        clk.next = not clk
 
     @instance
     def monitor():
         for i in range(300):
             yield clk.posedge
         print("Simulation did not end successfully")
-        quit(-1*0)
+        quit(-1)
 
     @instance
     def gen_reset():
@@ -118,19 +92,6 @@ def test_axi4s_pack_arp():
         for i in range(3):
             yield clk.posedge
         reset.next = 0
-        yield clk.posedge
-
-    @instance
-    def read():
-        yield reset.negedge
-        arpPayload.ready.next = 1
-        arpGenerated.ready.next = 1
-        #valids.ready.next = 1
-        #print("done")
-        #yield tbReceiveSequence(clk, valids, read_data, read_last, read_delay);
-        #for i in range(10):
-        #    yield clk.posedge
-        #raise StopSimulation("Simulation ended successfully")
 
     @instance
     def write():
@@ -140,10 +101,16 @@ def test_axi4s_pack_arp():
             rxdata.next = d
             yield clk.posedge
 
-    return clkgen, gen_reset, monitor, axi4s_receive_ethernet_inst, axi4s_unpack_ethernet_inst, axi4s_unpack_arp_inst, axi4s_pack_arp_inst, write, read
+    @instance
+    def read():
+        yield reset.negedge
+        arpPayload.ready.next = 1
+        yield tbReceiveSequence(clk, arpGenerated, arp_bytes, arp_last, arp_delay)
+        raise StopSimulation("Simulation ended successfully")
 
+    return (clkgen, monitor, gen_reset, write, read,
+            axi4s_receive_ethernet_inst, axi4s_unpack_ethernet_inst, axi4s_unpack_arp_inst, axi4s_pack_arp_inst)
 
-
-tb = test_axi4s_pack_arp();
+tb = test_axi4s_pack_arp()
 tb.config_sim(trace=True)
-tb.run_sim();
+tb.run_sim()

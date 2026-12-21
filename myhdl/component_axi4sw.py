@@ -1,38 +1,41 @@
 from myhdl import *
+from interface_axi4s import Axi4sInterface
+from component_axi4s_skidbuf import axi4s_skidbuf
 
+# Packs nWide narrow words into one wide word, first word in the lowest bits.
+# last comes from the last narrow word. A skid buffer on the output keeps full speed.
 @block
 def axi4sw(reset, clk, i, o, nWide=4):
-    tReadyOut = Signal(True)
-    tValidOut = Signal(False)
-    currentWord = Signal(intbv(0, min=0, max = nWide*len(i.data)))
-    transferIn = Signal(False)
-    transferOut = Signal(False)
- 
+    w = len(i.data)
+    W = len(o.data)
+    u = Axi4sInterface(W)
+    acc = Signal(intbv(0)[W:])                          # narrow words shift in from the top
+    currentWord = Signal(intbv(0, min=0, max=nWide))    # narrow word to receive next
+    lastWord = Signal(False)
+    readyIn = Signal(False)
+    u_valid = Signal(False)
+    i_skidbuf = axi4s_skidbuf(reset, clk, u, o)
+
     @always_comb
-    def out_reg():
-        o.valid.next = tValidOut
-        i.ready.next = tReadyOut
-        transferIn.next = i.valid and tReadyOut
-        transferOut.next = tValidOut and o.ready
-        
+    def comb():
+        lastWord.next = currentWord == nWide-1
+        # The last narrow word needs room in u, the others can always be taken
+        readyIn.next = not (currentWord == nWide-1) or not u_valid or u.ready
+        i.ready.next = readyIn
+        u.valid.next = u_valid
 
     @always_seq(clk.posedge, reset=reset)
     def logic():
-        if transferIn and (not tValidOut) and (currentWord < nWide):
-            o.data.next[(currentWord+1)*len(i.data):currentWord*len(i.data)] = i.data
-            currentWord.next = currentWord+1
-            if currentWord == nWide - 1:
-                tReadyOut.next = 0
-                tValidOut.next = 1
-                o.last.next = i.last
-            else:
-                tReadyOut.next = 1
-
-        if currentWord == nWide:
-            if transferOut:
-                tValidOut.next = 0
+        if u_valid and u.ready:
+            u_valid.next = 0
+        if i.valid and readyIn:
+            acc.next = concat(i.data, acc[W:w])
+            if lastWord:
+                u.data.next = concat(i.data, acc[W:w])
+                u.last.next = i.last
+                u_valid.next = 1
                 currentWord.next = 0
-                tReadyOut.next = 1
-                o.last.next = 0
-        
-    return logic, out_reg
+            else:
+                currentWord.next = currentWord+1
+
+    return logic, comb, i_skidbuf

@@ -83,7 +83,7 @@ def test_axi4s_unpack_ethernet():
         for i in range(300):
             yield clk.posedge
         print("Simulation did not end successfully")
-        quit(-1*0)
+        quit(-1)
 
     @instance
     def gen_reset():

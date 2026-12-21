@@ -35,11 +35,15 @@ def axi4s_pack_ethernet(reset, clk, i, o, sfd, dst, src, valid, ready):
 
     @always_comb
     def comb():
-        header.next[8:0] = sfd.next
-        header.next[56:8] = dst.next
-        header.next[104:56] = src.next
-        header.next[120:104] = etherTyper.next
+        header.next[8:0] = sfd
+        header.next[56:8] = dst
+        header.next[104:56] = src
+        header.next[120:104] = etherTyper
+
+    @always_seq(clk.posedge, reset=reset)
+    def logic():
+        # Hold the ethertype popped from the head of the stream
         if etherTypeValid:
             etherTyper.next = etherType
 
-    return comb, axi4s_prepender_inst, axi4s_pad_to_length_inst, axi4s_ethernet_fcs_generator_inst, axi4s_appender_inst, axi4s_head_unpacker_inst
+    return comb, logic, axi4s_prepender_inst, axi4s_pad_to_length_inst, axi4s_ethernet_fcs_generator_inst, axi4s_appender_inst, axi4s_head_unpacker_inst

@@ -6,6 +6,11 @@ test_data_in =     [0xFFFFFFFF,  1,                 0]
 test_last_in =     [1,           1,                1]
 test_delay_in =    [0,           0,                0]
 
+#                   function id  read reg 0 = 0xFFFF (no PHY, line pulled up)  write reg 0 to 0
+test_data_out =    [0x00000002,  0xFFFF0001,        0x00000000]
+test_last_out =    [1,           1,                 1]
+test_delay_out =   [0,           0,                 0]
+
 
 @block
 def test_function_mdio_interface():
@@ -32,11 +37,10 @@ def test_function_mdio_interface():
 
     @instance
     def monitor():
-        for i in range(5500):
+        for i in range(6000):
             yield clk.posedge
         print("Simulation did not end successfully")
-        quit(0)
-        #quit(-1)
+        quit(-1)
 
     @instance
     def gen_reset():
@@ -49,9 +53,8 @@ def test_function_mdio_interface():
     @instance
     def read():
         yield reset.negedge
-        o.ready.next = 1
-        #yield tbReceiveSequence(clk, o, test_data, test_last, test_delay_out);
-        #raise StopSimulation("Simulation ended successfully")
+        yield tbReceiveSequence(clk, o, test_data_out, test_last_out, test_delay_out);
+        raise StopSimulation("Simulation ended successfully")
 
     @instance
     def write():

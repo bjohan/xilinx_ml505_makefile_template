@@ -133,25 +133,8 @@ Definition:
 |app | data to be prepended. Must be multiple length of i.data|
 
 
-## axi4s_dle_encoder
-Encodes axi stream using ascii code DLE with DLE STX in beginning and DLE ETX in end. the stream content is then escaped with DLE. In this way frames can be recovered after last signal is removed.  
-
-Definition:  
-``axi4s_dle_encoder(reset, clk, i, o)``  
-
-
-<p>&nbsp;</p>
-
-|Name | Function |
-|:--|:--|
-|reset| reset |
-|clk| clock|
-|i | input stream |
-|o | output stream that has been encoded with DLE, STX and ETX.. |
-
-
 ## axi4s_last_escaper
-adds escape sequences when escape character occurs in stream. Adds `esc end` at the end of the stream to mark end of frame.  
+Escapes `esc` in the stream as `esc esc` and adds `esc end` before the last word of each frame.  
 Definition:  
 ``axi4s_last_escaper(reset, clk, i, o, esc, end)``  
 
@@ -163,9 +146,9 @@ Definition:
 |reset| reset |
 |clk| clock|
 |i | input stream |
-|o | output stream that has been escaped and appended with end |
+|o | output stream that has been escaped |
 |esc| symbol used as escape character|
-|end| symbol to be escaped to mark end of stream|
+|end| symbol that follows `esc` to mark end of frame|
 
 ## axi4s_last_deescaper
 Deescapes escaped stream and sets last for the word after `esc end` sequence in stream.  
@@ -183,7 +166,7 @@ Definition:
 |o | output stream that has been deescaped and with last asserted after `esc end`|
 |frameError| asserted if escaped symbol is not `end` or `esc`| 
 |esc| symbol used as escape character|
-|end| symbol to be escaped to mark end of stream|
+|end| symbol that follows `esc` to mark end of frame|
 
 ## axi4s_head_unpacker
 Unpack the head of an axi stream, then when head has been handshaked the tail is transfered to ouput port.

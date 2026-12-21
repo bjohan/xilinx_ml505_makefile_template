@@ -26,6 +26,8 @@ def axi4s_head_unpacker(reset, clk, i, tail_out, out_regs_o, out_valid_o, readyI
         else:
             i.ready.next = readyOut
             tail_out.valid.next = 0
+            tail_out.data.next = i.data     # not valid; assigned so no latch is inferred
+            tail_out.last.next = i.last
 
     @always_seq(clk.posedge, reset=reset)
     def logic():

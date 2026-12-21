@@ -63,6 +63,7 @@ def axi4s_ethernet_frame_check(reset, clk, i, o, valid, frameLength):
             if i.last:
                 csum.next = 0xFFFFFFFF
                 first.next = True
+                byteCount.next = 0
                 if byteCount > 3:
                     frameLength.next = byteCount-3
                 else:

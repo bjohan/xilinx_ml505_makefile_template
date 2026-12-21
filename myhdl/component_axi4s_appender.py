@@ -18,6 +18,7 @@ def axi4s_appender(reset, clk, i, o,
 
     numWords = Signal(intbv(int(len(app)/len(i.data)))[8:])
     isLast = Signal(False)
+    appData = Signal(modbv(0)[len(app):])  # app, shifted down one word per word sent
  
     @always_comb
     def out_reg():
@@ -36,7 +37,7 @@ def axi4s_appender(reset, clk, i, o,
             
         else:
             tReadyOut.next = 0
-            o.data.next = app[(num+1)*len(i.data):num*len(i.data)]
+            o.data.next = appData[len(i.data):]
             tValidOut.next = ivalidt
             o.last.next = isLast
         
@@ -46,6 +47,7 @@ def axi4s_appender(reset, clk, i, o,
         if state == t_State.S_TRANSFER:
             transfer.next = 1
             num.next = 0
+            appData.next = app
             if transferOut and i.last:
                     state.next = t_State.S_APPEND
                     transfer.next = 0
@@ -57,5 +59,6 @@ def axi4s_appender(reset, clk, i, o,
                     transfer.next = 1
                     ivalidt.next = 0
                 num.next = num+1
+                appData.next = appData >> len(i.data)
         
     return logic, out_reg, bypass_transfer

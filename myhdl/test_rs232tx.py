@@ -1,3 +1,5 @@
+# Generates test_rs232tx.vcd to view the txd waveform; checks nothing.
+# rs232tx is verified by the loopback in test_rs232rx.py.
 from myhdl import *
 from interface_axi4s import Axi4sInterface, tbTransmitSequence
 

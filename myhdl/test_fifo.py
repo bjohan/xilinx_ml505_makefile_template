@@ -22,9 +22,10 @@ def test_fifo():
     
     @instance
     def monitor():
-        for j in range(100):
+        for j in range(200):
             yield clk.negedge;
-        raise StopSimulation("Ending simulations after 100 cycles");
+        print("Simulation did not end successfully: timeout after 200 cycles")
+        quit(-1)
 
 
     @instance
@@ -70,6 +71,7 @@ def test_fifo():
             if valid:
                 if int(dout) != int(rref):
                     print("data", int(rref), "does not match. was:", int(dout))
+                    quit(-1)
                 #else:
                 #    print("address", a, "does match. was:", dout, "should be", a)
             re.next = 0

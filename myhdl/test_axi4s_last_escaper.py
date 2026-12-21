@@ -43,7 +43,8 @@ def test_axi4s_last_escaper():
     def monitor():
         for j in range(100):
             yield clk.negedge;
-        raise StopSimulation("Ending simulations after 100 cycles");
+        print("Simulation did not end successfully: timeout after 100 cycles")
+        quit(-1)
 
 
     @instance
@@ -62,6 +63,9 @@ def test_axi4s_last_escaper():
                 print("wai")
                 yield clk.posedge
             print("Received", o.data, " referece value ", intbv(data), " result:", o.data == data)
+            if o.data != data:
+                print("Data does not match. Got", hex(o.data), " expected ", hex(data))
+                quit(-1)
             if last:
                 print()
         o.ready.next = 0;

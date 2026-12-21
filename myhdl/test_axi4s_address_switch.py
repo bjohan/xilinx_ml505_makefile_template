@@ -33,6 +33,7 @@ def test_axi4s_address_switch():
     lastOutMarker = Signal(False)
     tick = Signal(False)
     readRef = Signal(intbv(0)[8:])
+    done = []
 
     axi4s_address_switch_inst = axi4s_address_switch(reset, clk,
         i, om, 0x01, o )
@@ -48,7 +49,10 @@ def test_axi4s_address_switch():
     def monitor():
         for j in range(100):
             yield clk.negedge;
-        raise StopSimulation("Ending simulations after 100 cycles");
+        if len(done) != 2:
+            print("Simulation did not end successfully: not all data received")
+            quit(-1)
+        raise StopSimulation("All data received after 100 cycles");
 
 
     @instance
@@ -66,10 +70,12 @@ def test_axi4s_address_switch():
             while not o.transacts():
                 yield clk.posedge
             print("Out Received", o.data, " referece value ", intbv(data), " result:", o.data == data)
+            if o.data != data or o.last != last:
+                quit(-1)
             if last:
                 print()
         o.ready.next = 0;
-        #raise StopSimulation("Simulation stopped")
+        done.append("o")
 
     @instance
     def read_address_switch():
@@ -86,10 +92,12 @@ def test_axi4s_address_switch():
             while not om.transacts():
                 yield clk.posedge
             print("Mux Received", om.data, " referece value ", intbv(data), " result:", om.data == data)
+            if om.data != data or om.last != last:
+                quit(-1)
             if last:
                 print()
         om.ready.next = 0;
-        #raise StopSimulation("Simulation stopped")
+        done.append("om")
 
 
     @instance

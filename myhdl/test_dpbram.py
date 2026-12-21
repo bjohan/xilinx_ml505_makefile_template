@@ -6,17 +6,15 @@ def test_dpbram():
     reset = ResetSignal(0, active=1, isasync=True)
     clk = Signal(False)
     din = Signal(intbv(0)[8:])
-    din_b = Signal(intbv(0)[8:])
     dout = Signal(intbv(0)[8:])
     dout_a = Signal(intbv(0)[8:])
     raddr = Signal(intbv(0)[8:])
     waddr = Signal(intbv(0)[8:])
     
     we = Signal(False)
-    wr_b = Signal(False)
     empty = Signal(False)
     nWords = 16;
-    dpbram_inst = dpbram(clk, we, waddr, din, dout_a, clk, wr_b, raddr, din_b, dout, nWords)
+    dpbram_inst = dpbram(clk, we, waddr, din, dout_a, clk, raddr, dout, nWords)
 
     @always(delay(10))
     def clkgen():
@@ -53,8 +51,10 @@ def test_dpbram():
         for a in range(nWords):
             raddr.next = a
             yield clk.posedge
-            if dout != nWords-a:
+            yield clk.negedge
+            if dout != nWords-a-1:
                 print("address", a, "does not match. was:", dout, "should be", nWords-a-1)
+                quit(-1)
 
         
         raise StopSimulation("Simulation stopped")

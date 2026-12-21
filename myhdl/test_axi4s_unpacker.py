@@ -6,7 +6,7 @@ dataToWrite =  [   0xA0, 0xA1, 0xA2, 0xC0, 0xA3, 0xB0, 0xC0, 0x03,  0xB1,       
 writeDelays  = [   0,    3,    0,    0,    1,    0,    0,    0,     1,             0,    0,    4,    0,    0,    0,                0,    0,    0,    0,    0,    2,      0,    0,    0,    0,       0,       0,    0,    0]
 writeLast   =  [   0,    0,    0,    0,    0,    0,    0,    0,     1,             0,    0,    0,    0,    0,    1,                0,    0,    0,    0,    0,    1,      0,    0,    0,    1,       1,       0,    0,    1]
 
-dataToRead = [0xA2A1A0, 0xB2B1B0, 0xC2C2C0, 0xD2D1D0, 0x0000FF, 0xE2E1E0]
+dataToRead = [0xA2A1A0, 0xB2B1B0, 0xC2C1C0, 0xD2D1D0, 0x0000FF, 0xE2E1E0]
 readDelays = [0,        0,        10,       0,        3,        0]
 
 @block
@@ -40,7 +40,8 @@ def test_axi4s_unpacker():
     def monitor():
         for i in range(100):
             yield clk.negedge;
-        raise StopSimulation("Ending simulations after 100 cycles");
+        print("Simulation did not end successfully: timeout after 100 cycles")
+        quit(-1)
 
 
     @instance
@@ -56,7 +57,10 @@ def test_axi4s_unpacker():
             while not valid:
                 yield clk.posedge
             print("Output:", outRegs) 
+            if outRegs != data:
+                quit(-1)
             ready.next = 0
+        raise StopSimulation("All data received")
 
     @instance
     def write():

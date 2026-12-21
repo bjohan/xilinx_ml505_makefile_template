@@ -1,0 +1,4 @@
+*.ok
+*.vcd
+__pycache__/
+*.fuzz.log

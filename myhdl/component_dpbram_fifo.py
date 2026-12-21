@@ -8,8 +8,6 @@ def dpbram_fifo(reset, clk, din, we, ready_o, dout, re, valid_o, empty_o, newDat
     raddrp1 = Signal(modbv(1, min = 0 , max = depth))
    
     dout_a = Signal(intbv(0)[len(din):])
-    wr_b = Signal(False)
-    din_b = Signal(intbv(0)[len(din):])
     w = Signal(False)
     r = Signal(False)
     readDelay = Signal(False)
@@ -18,7 +16,7 @@ def dpbram_fifo(reset, clk, din, we, ready_o, dout, re, valid_o, empty_o, newDat
     emptyAfterRead = Signal(False)
     ready = Signal(False)
     newR = Signal(False)
-    dpbram_inst = dpbram(clk, w, waddr, din, dout_a, clk, wr_b, raddr, din_b, dout, depth)
+    dpbram_inst = dpbram(clk, w, waddr, din, dout_a, clk, raddr, dout, depth)
 
 
     @always_comb
@@ -35,7 +33,8 @@ def dpbram_fifo(reset, clk, din, we, ready_o, dout, re, valid_o, empty_o, newDat
     @always_seq(clk.posedge, reset=reset)
     def logic():
         if not reset:
-            newR.next = ((not empty) and re and not emptyAfterRead) or (empty and we)
+            # New head: a write into an empty fifo, or a read that leaves a word (old or just written)
+            newR.next = (r and (w or not emptyAfterRead)) or (empty and w)
             newData.next = newR
             #valid_o.next = 0
             if w:

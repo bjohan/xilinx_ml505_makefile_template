@@ -5,20 +5,18 @@ from component_dpbram import dpbram
 from component_dpbram_fifo import dpbram_fifo
 from component_axi4s_skidbuf import axi4s_skidbuf
 
-t_State = enum('S_READ', 'S_WAIT', 'S_TRANSFER_DIRECT', 'S_TRANSFER_WAIT');
-
 #Fifo input data is committed on i.last. if discard is high during write, all 
 #uncommitted data will be deleted. if discard is high at the same time as 
-#i.last, data will be discarded.
+#i.last, data will be discarded. Committed frames are read into a skid buffer,
+#together with their length, so o.valid does not depend on o.ready.
 @block
 def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
     #Constants
     bits=len(i.data)
+    lbits=len(length_out)
     
     #Shadow registers for reading outputs
     i_readys = Signal(False)
-    o_valids = Signal(False)
-    o_lasts = Signal(False)
 
     #Write address registers
     waddr = Signal(modbv(0, min = 0 , max = depth))
@@ -35,8 +33,6 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
 
     #Registers for unused memory ports
     dout_a_notused = Signal(intbv(0)[bits+1:])
-    wr_b_notused = Signal(False)
-    din_b_notused = Signal(intbv(0)[bits+1:])
 
     #Signals for combinatorial logic
     w = Signal(False) #Will be high when a write is peformed
@@ -47,13 +43,20 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
 
     #pipeline registers representing delays in dpbram
     war = Signal(modbv(0, min = 0 , max = depth)) #Write available, address of data that is actually written and stored in dpbram
-    rar = Signal(modbv(0, min = 0 , max = depth)) #read available, address of data that is actually presented on the output of dbpram
-    lrar = Signal(modbv(-1, min = 0 , max = depth)) #Last addres, newly read address, no longer "valid"
-    
+    lrar = Signal(modbv(-1, min = 0 , max = depth)) #Last read address, free to write again
 
-    #Flags to indicate if dpbram data is valid. v and vr are a shift register to correspond to delay in dpbram
-    v = Signal(False )
-    vr = Signal(False)
+    #Read side: words go from dpbram into a skid buffer, with the frame length beside them
+    u = Axi4sInterface(bits+lbits)
+    ub = Axi4sInterface(bits+lbits)
+    readValid = Signal(False)                       # readWord holds the word read last cycle
+    readSof = Signal(False)                         # ... and it was the first word of a frame
+    sofReg = Signal(True)
+    sof = Signal(True)                              # the next word to read starts a frame
+    inSkid = Signal(intbv(0, min=0, max=3))         # words held by the skid buffer
+    room = Signal(False)
+    outTransfer = Signal(False)
+    frameLength = Signal(modbv(0, min=0, max=depth))
+    frameLengthHeld = Signal(modbv(0, min=0, max=depth))
 
 
     #signals for length fifo
@@ -62,21 +65,21 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
     length_in_ready = Signal(False)
     length_we = Signal(False)
     length_re = Signal(False)
+    length_rd = Signal(modbv(0, min=0, max=depth))
     length_out_valid = Signal(False)
     length_empty = Signal(False)
     length_new_data = Signal(False)
     
     #instances
-    dpbram_inst = dpbram(clk, w, waddr, writeWord, dout_a_notused, clk, wr_b_notused, ra, din_b_notused, readWord, depth)
-    length_fifo_inst = dpbram_fifo(reset, clk, length_in, length_we, length_in_ready, length_out, length_re, length_out_valid, length_empty, length_new_data, 128)
+    dpbram_inst = dpbram(clk, w, waddr, writeWord, dout_a_notused, clk, ra, readWord, depth)
+    length_fifo_inst = dpbram_fifo(reset, clk, length_in, length_we, length_in_ready, length_rd, length_re, length_out_valid, length_empty, length_new_data, 128)
+    skidbuf_inst = axi4s_skidbuf(reset, clk, u, ub)
 
     @always_comb
     def combinatorial_logic():
         #Pack data together with last
         writeWord.next[bits:0] = i.data
         writeWord.next[bits] = i.last
-        o.data.next=readWord[bits:0]
-        o_lasts.next = readWord[bits]
 
         length_inp1.next = length_in+1
 
@@ -97,29 +100,51 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
         else:
             w.next = False
 
-        if r and o_lasts: #Trigger new read of length fifo when last is read
-            length_re.next = True
-        else:
-            length_re.next = False
-
-
-        #Logic to determine if read is performed
-        if o.ready and o_valids:
-            r.next = True
-        else:
-            r.next = False
-    
         if war == ra:
             empty.next = True
         else:
             empty.next = False
-    
-        o_valids.next = v
 
         #Shadow register assignment
         i.ready.next = i_readys
-        o.valid.next = o_valids
-        o.last.next = o_lasts
+
+    @always_comb
+    def read_logic():
+        # The skid buffer (2 words) must have room for the word next cycle
+        outTransfer.next = ub.valid and ub.ready
+        if inSkid == 0:
+            room.next = True
+        elif inSkid == 1:
+            room.next = ub.ready or not readValid
+        else:
+            room.next = ub.ready and not readValid
+        # A word read last cycle tells if the next one starts a frame
+        if readValid:
+            sof.next = readWord[bits]
+        else:
+            sof.next = sofReg
+
+    @always_comb
+    def read_comb():
+        # Read a committed word; the first word of a frame also reads its length
+        r.next = room and not empty and (not sof or length_out_valid)
+        length_re.next = room and not empty and sof and length_out_valid
+
+    @always_comb
+    def out_logic():
+        if readSof:
+            frameLength.next = length_rd
+        else:
+            frameLength.next = frameLengthHeld
+        u.data.next[bits:0] = readWord[bits:0]
+        u.data.next[bits+lbits:bits] = frameLength
+        u.last.next = readWord[bits]
+        u.valid.next = readValid
+        o.data.next = ub.data[bits:0]
+        length_out.next = ub.data[bits+lbits:bits]
+        o.last.next = ub.last
+        o.valid.next = ub.valid
+        ub.ready.next = o.ready
 
     @always_seq(clk.posedge, reset=reset)
     def logic():
@@ -128,7 +153,6 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
             length_we.next = False
             #pipeline registers
             war.next = comittedAddress
-            rar.next = ra
 
             #Write logic
             if nextFull or full: #Ready to accept more data
@@ -149,27 +173,17 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth):
                 waddrp1.next = comittedAddress+1
 
             #Read logic
-            vr.next = v; #dpb
-            if o.ready and not empty: #initialize read from dpbram
-                ra.next = ra+1;
-                v.next = True
-            
-            if o.ready:
-                if r:
-                    lrar.next = rar
-                    if o_lasts: #Reset pipeline to cause delay enough to lengh fifo to be valid when next frame starts
-                        ra.next = lrar+2
-                        rar.next = lrar+2
-                        v.next = 0
-                        vr.next = 0
-                    
-            else: #Reset read pipeline if ready is not valid
-                ra.next = lrar+1
-                rar.next = lrar+1
-                v.next = 0
-                vr.next = 0
+            readValid.next = r
+            readSof.next = r and sof
+            sofReg.next = sof
+            frameLengthHeld.next = frameLength
+            if r:
+                ra.next = ra+1
+                lrar.next = ra
+            if readValid and not outTransfer:
+                inSkid.next = inSkid + 1
+            elif outTransfer and not readValid:
+                inSkid.next = inSkid - 1
 
-
-
-    return logic, dpbram_inst, length_fifo_inst, combinatorial_logic
+    return logic, dpbram_inst, length_fifo_inst, skidbuf_inst, combinatorial_logic, read_logic, read_comb, out_logic
 

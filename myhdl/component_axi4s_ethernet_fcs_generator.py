@@ -5,6 +5,7 @@ from component_axi4s_skidbuf import axi4s_skidbuf
 
 
 #WARNING, does not work for short packets. Intended to be used with ethernet frames which are 64 bytes or longer
+#The CRC is computed on the words the skid buffer takes; the first word (SFD) is skipped.
 @block
 def axi4s_ethernet_fcs_generator(reset, clk, i, o, fcs):
     csum = Signal(modbv(0xFFFFFFFF)[32:])
@@ -12,10 +13,17 @@ def axi4s_ethernet_fcs_generator(reset, clk, i, o, fcs):
     crcOut= Signal(modbv()[32:])
     first = Signal(True)
     
-    ri = Axi4sInterface(8)
-    ro = Axi4sInterface(8)
-    axi4s_skidbuf_in_inst = axi4s_skidbuf(reset, clk, i, ri)
-    axi4s_skidbuf_out_inst = axi4s_skidbuf(reset, clk, ro, o)
+    ii = Axi4sInterface(8)          # copy of i; VHDL cannot read the out port i.ready
+    transfer = Signal(False)
+    axi4s_skidbuf_inst = axi4s_skidbuf(reset, clk, ii, o)
+
+    @always_comb
+    def in_copy():
+        ii.data.next = i.data
+        ii.valid.next = i.valid
+        ii.last.next = i.last
+        i.ready.next = ii.ready
+        transfer.next = ii.valid and ii.ready
 
     @always_comb
     def crc_logic():
@@ -55,20 +63,14 @@ def axi4s_ethernet_fcs_generator(reset, clk, i, o, fcs):
 
     @always_seq(clk.posedge, reset=reset)
     def logic():
-        if not reset:
-            ri.ready.next = ro.ready
-            ro.valid.next = ri.valid
-            ro.data.next = ri.data
-            ro.last.next = ri.last
-            if i.valid and ro.ready and i.last:
+        if transfer:
+            if first:
+                first.next = False
+            else:
+                csum.next = crcOut
+            if ii.last:
                 fcs.next = ~crcOut
-            if i.valid and ro.ready:
-                if not first:
-                    csum.next = crcOut
-                else:
-                    first.next = False
-            if i.last:
                 csum.next = 0xFFFFFFFF
                 first.next = True
-        
-    return crc_logic, logic, axi4s_skidbuf_in_inst, axi4s_skidbuf_out_inst
+
+    return crc_logic, in_copy, logic, axi4s_skidbuf_inst

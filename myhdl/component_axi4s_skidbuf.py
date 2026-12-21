@@ -45,7 +45,7 @@ def axi4s_skidbuf(reset, clk, i, o):
                 state.next = 1
                 buf0.next = buf1
                 lst0.next = lst1
-                tReadyOut.next = 0
+                tReadyOut.next = 1
 
         if transferOut and transferIn:
             if state == 1:
@@ -95,7 +95,7 @@ def axi4s_skidbuf_no_last(reset, clk, i, o):
             if state == 2:
                 state.next = 1
                 buf0.next = buf1
-                tReadyOut.next = 0
+                tReadyOut.next = 1
 
         if transferOut and transferIn:
             if state == 1:

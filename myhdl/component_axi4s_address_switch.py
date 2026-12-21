@@ -1,156 +1,87 @@
 from myhdl import *
 
-t_State = enum('S_FIRST', 'S_MUX_TRANSFER', 'S_BYPASS_TRANSFER', 'S_INT_TO_MUX', 'S_INT_TO_BYPASS', 'S_BROADCAST');
-t_MuxState = enum('S_INTERNAL', 'S_BYPASS', 'S_MUX') 
+t_Route = enum('NONE', 'O', 'M', 'BOTH', 'DROP')
 
-
+# Routes frames by their first word: address goes to om without that word (a frame that
+# is only the address is dropped), all ones (broadcast) goes unchanged to both om and o,
+# anything else goes unchanged to o. The first word is routed in the cycle it arrives,
+# so frames pass at full speed. A broadcast word is taken from i when both outputs have
+# taken it; each output gets it once.
 @block
 def axi4s_address_switch(reset, clk,
         i, om, address, o):
 
-    state = Signal(t_State.S_FIRST) #main state
-    returnState = Signal(t_State.S_BYPASS_TRANSFER) #return state for after specific transfers
-    
-    muxState = Signal(t_MuxState.S_INTERNAL) #control mux for main trasfers
-    
-
-    #internal signalfor input
-    iReadyInt = Signal(True)
-
-    #internal registers for bypass 
-    oValidInt = Signal(False)
-    oDataInt = Signal(intbv(0)[len(o.data):])
-    oLastInt = Signal(False)
-
-    #internal registers for muxed transfers
-    omValidInt = Signal(False)
-    omDataInt = Signal(intbv(0)[len(o.data):])
-    omLastInt = Signal(False)
-
-    #State variables for broadcast mechanism
-    broadcastBufData = Signal(intbv(0)[len(o.data):])
-    broadcastBufLast = Signal(intbv(0)[len(o.data):])
-    broadcastBufValid = Signal(False)
-    broadcastByp = Signal(False)
-    broadcastMux = Signal(False)
+    state = Signal(t_Route.NONE)    # route of the frame in progress; NONE between frames
+    route = Signal(t_Route.NONE)    # route of the word on i
+    doneO = Signal(False)           # o has taken the current broadcast word
+    doneM = Signal(False)           # om has taken the current broadcast word
+    iReady = Signal(False)          # copy of i.ready; VHDL cannot read out ports
+    oValid = Signal(False)          # copies of o.valid and om.valid
+    omValid = Signal(False)
+    transfer = Signal(False)
 
     @always_comb
-    def bypass_transfer():
-        if muxState == t_MuxState.S_INTERNAL:
-            i.ready.next = iReadyInt
-            o.data.next = oDataInt
-            o.valid.next = oValidInt
-            o.last.next = oLastInt
-            om.data.next = omDataInt
-            om.valid.next = omValidInt
-            om.last.next = omLastInt
-            
-        elif muxState == t_MuxState.S_BYPASS:
-            i.ready.next = o.ready
-            o.valid.next = i.valid
-            o.data.next = i.data
-            o.last.next = i.last
-            om.valid.next = 0
+    def decide():
+        if state != t_Route.NONE:
+            route.next = state
+        elif not i.valid:
+            route.next = t_Route.NONE
+        elif i.data == address:
+            route.next = t_Route.DROP
+        elif i.data == i.data.max-1:
+            route.next = t_Route.BOTH
+        else:
+            route.next = t_Route.O
 
-        elif muxState == t_MuxState.S_MUX:
-            i.ready.next = om.ready
-            om.valid.next = i.valid
-            om.data.next = i.data
-            om.last.next = i.last
-            o.valid.next = 0
+    @always_comb
+    def mux():
+        if route == t_Route.O:
+            oValid.next = i.valid
+            omValid.next = 0
+            iReady.next = o.ready
+        elif route == t_Route.M:
+            oValid.next = 0
+            omValid.next = i.valid
+            iReady.next = om.ready
+        elif route == t_Route.BOTH:
+            oValid.next = i.valid and not doneO
+            omValid.next = i.valid and not doneM
+            iReady.next = (doneO or o.ready) and (doneM or om.ready)
+        elif route == t_Route.DROP:
+            oValid.next = 0
+            omValid.next = 0
+            iReady.next = 1
+        else:
+            oValid.next = 0
+            omValid.next = 0
+            iReady.next = 0
+
+    @always_comb
+    def out_copy():
+        o.data.next = i.data
+        o.last.next = i.last
+        o.valid.next = oValid
+        om.data.next = i.data
+        om.last.next = i.last
+        om.valid.next = omValid
+        i.ready.next = iReady
+        transfer.next = i.valid and iReady
 
     @always_seq(clk.posedge, reset=reset)
     def logic():
-
-        if state == t_State.S_FIRST:
-            muxState.next = t_MuxState.S_INTERNAL
-            if i.valid == 1:
-                iReadyInt.next = 0
-                if i.data == address:
-                    state.next= t_State.S_MUX_TRANSFER
-                    muxState.next = t_MuxState.S_MUX
-                elif i.data == i.data.max-1:
-                    #oDataInt.next = i.data
-                    #omDataInt.next = i.data
-                    #oLastInt.next = i.last;
-                    #omLastInt.next = i.last
-                    broadcastBufData.next = i.data
-                    broadcastBufLast.next = i.last
-                    broadcastBufValid.next = 1
-                    broadcastByp.next = 0
-                    broadcastMux.next = 0
-                    state.next = t_State.S_BROADCAST
-                else:
-                    oDataInt.next = i.data
-                    returnState.next = t_State.S_BYPASS_TRANSFER
-                    state.next = t_State.S_INT_TO_BYPASS
-                    oValidInt.next = 1
-                    oLastInt.next = i.last
-                    #muxState.next = t_MuxState.S_BYPASS_TRANSFER
-    
-        if state == t_State.S_MUX_TRANSFER:
-            if i.valid and om.ready and i.last:
-                state.next = t_State.S_FIRST
-                muxState.next = t_MuxState.S_INTERNAL
-                omValidInt.next = 0
-                iReadyInt.next = 1
-
-        if state == t_State.S_BYPASS_TRANSFER:
-            if i.valid and o.ready and i.last:
-                state.next = t_State.S_FIRST
-                muxState.next = t_MuxState.S_INTERNAL
-                oValidInt.next = 0
-                iReadyInt.next = 1
-
-        if state == t_State.S_INT_TO_BYPASS:
-            if o.ready: #muxState, oValidInt and oDataInt must be set when entering this state
-                state.next = returnState;
-                if returnState == t_State.S_BYPASS_TRANSFER:
-                    muxState.next = t_MuxState.S_BYPASS
-                    iReadyInt.next = 1
-                if oLastInt:
-                    oValidInt.next = 0
-                    iReadyInt.next = 1
-                    state.next = t_State.S_FIRST
-        
-        if state == t_State.S_INT_TO_MUX:
-            if om.ready: #muxState, omValidInt and omDataInt must be set when entering this state
-                state.next = returnState;
-                if returnState == t_State.S_MUX_TRANSFER:
-                    muxState.next = t_MuxState.S_MUX
-                    iReadyInt.next = 1
-        
-    
-        if state == t_State.S_BROADCAST:
-            if not broadcastBufValid:
-                iReadyInt.next = 1
-                if i.valid and iReadyInt:
-                    broadcastBufValid.next = 1
-                    broadcastBufData.next = i.data
-                    broadcastBufLast.next = i.last
-                    iReadyInt.next = 0
+        if transfer:
+            doneO.next = 0
+            doneM.next = 0
+            if i.last:
+                state.next = t_Route.NONE
+            elif route == t_Route.DROP:
+                state.next = t_Route.M
             else:
-                if not broadcastByp:
-                    oDataInt.next = broadcastBufData
-                    oLastInt.next = broadcastBufLast
-                    oValidInt.next = 1
-                    if oValidInt and o.ready:
-                        oValidInt.next = 0
-                        broadcastByp.next = 1
-                if not broadcastMux:
-                    omDataInt.next = broadcastBufData
-                    omLastInt.next = broadcastBufLast
-                    omValidInt.next = 1
-                    if omValidInt and om.ready:
-                        omValidInt.next = 0
-                        broadcastMux.next = 1
-            if broadcastMux and broadcastByp: #transfered both bypass and mux
-                if broadcastBufLast:
-                    state.next = t_State.S_FIRST
-                    iReadyInt.next = 1
-                broadcastBufValid.next = 0
-                broadcastByp.next = 0
-                broadcastMux.next = 0
-                
+                state.next = route
+        else:
+            if oValid and o.ready:
+                doneO.next = 1
+            if omValid and om.ready:
+                doneM.next = 1
 
-    return logic, bypass_transfer
+    return decide, mux, out_copy, logic

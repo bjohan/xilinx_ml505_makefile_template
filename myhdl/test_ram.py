@@ -40,6 +40,7 @@ def test_ram():
             yield clk.posedge
             if dout != nWords-a-1:
                 print("address", a, "does not match. was:", dout, "should be", nWords-a-1)
+                quit(-1)
 
         
         raise StopSimulation("Simulation stopped")

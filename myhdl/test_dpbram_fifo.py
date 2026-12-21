@@ -26,7 +26,8 @@ def test_dpbram_fifo():
     def monitor():
         for j in range(100):
             yield clk.negedge;
-        raise StopSimulation("Ending simulations after 100 cycles");
+        print("Simulation did not end successfully: timeout after 100 cycles")
+        quit(-1)
 
 
     @instance
@@ -56,9 +57,11 @@ def test_dpbram_fifo():
                 yield clk.posedge
             if int(dout) != int(a+100):
                 print("data", int(a+100), "does not match. was:", int(dout))
+                quit(-1)
             else:
                 print("data", int(a+100), "does MATCH. was:", int(dout))
             yield clk.posedge
+        raise StopSimulation("All data received")
 
     @instance
     def stimulus_read():
@@ -79,9 +82,6 @@ def test_dpbram_fifo():
                 for q in range(4):
                     yield clk.posedge
             #yield clk.posedge
-
-        
-        raise StopSimulation("Simulation stopped")
 
     return clkgen, monitor, dpbram_fifo_inst, stimulus_write, stimulus_read, compare
 

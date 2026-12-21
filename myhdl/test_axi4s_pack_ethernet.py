@@ -5,6 +5,7 @@ from component_axi4s_unpack_ethernet import axi4s_unpack_ethernet
 from component_axi4s_unpack_arp import axi4s_unpack_arp
 from component_axi4s_pack_arp import axi4s_pack_arp
 from component_axi4s_pack_ethernet import axi4s_pack_ethernet
+from component_axi4s_prepender import axi4s_prepender
 import struct
 
 test_data =     []
@@ -60,6 +61,7 @@ def test_axi4s_pack_ethernet():
     valids = Axi4sInterface(8);
     ethernetPayload = Axi4sInterface(8);
     arpPayload = Axi4sInterface(8);
+    ethernetTypeAndPayload = Axi4sInterface(8);
     arpGenerated= Axi4sInterface(8);
     ethernetGenerated= Axi4sInterface(8);
 
@@ -78,7 +80,9 @@ def test_axi4s_pack_ethernet():
     axi4s_receive_ethernet_inst = axi4s_receive_ethernet(reset, clk, rxdata, rx_dv, valids, packetLength)
     axi4s_unpack_ethernet_inst = axi4s_unpack_ethernet(reset, clk, valids, ethernetPayload, sfd, dst, src, etherType, ethernetHeaderValid, ethernetHeaderReady)
     
-    axi4s_pack_ethernet_inst = axi4s_pack_ethernet(reset, clk, ethernetPayload, ethernetGenerated, sfd, dst, src, ethernetHeaderValid, ethernetHeaderReady)
+    # pack_ethernet expects the ethertype at the head of the stream, as axi4s_ethernet_layer outputs it
+    axi4s_prepender_inst = axi4s_prepender(reset, clk, ethernetPayload, ethernetTypeAndPayload, etherType)
+    axi4s_pack_ethernet_inst = axi4s_pack_ethernet(reset, clk, ethernetTypeAndPayload, ethernetGenerated, sfd, dst, src, ethernetHeaderValid, ethernetHeaderReady)
 
     @always(delay(10))
     def clkgen():
@@ -96,7 +100,7 @@ def test_axi4s_pack_ethernet():
         yield clk.posedge
         yield clk.posedge
         yield clk.posedge
-        quit(-1*0)
+        quit(-1)
 
     @instance
     def gen_reset():
@@ -124,7 +128,7 @@ def test_axi4s_pack_ethernet():
             rxdata.next = d
             yield clk.posedge
 
-    return clkgen, gen_reset, monitor, axi4s_receive_ethernet_inst, axi4s_unpack_ethernet_inst, axi4s_pack_ethernet_inst, write, read
+    return clkgen, gen_reset, monitor, axi4s_receive_ethernet_inst, axi4s_unpack_ethernet_inst, axi4s_pack_ethernet_inst, axi4s_prepender_inst, write, read
 
 
 

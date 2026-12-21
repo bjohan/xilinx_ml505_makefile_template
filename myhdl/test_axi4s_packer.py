@@ -11,8 +11,12 @@ dataToRead =  [   0xA0, 0xA1, 0xA2,          0xB0, 0xB1, 0xB2,             0xC0,
 readDelays  = [   0,    0,    0,             0,    0,    0,                0,        0,    0,    0]
 readLast   =  [   0,    0,    1,             0,    0,    1,                1,        0,    0,    1]
 
+# Second run with pauses, so ready and valid also go low
+writeDelaysPaused = [0, 3, 1, 0]
+readDelaysPaused  = [   0,    2,    0,             1,    0,    3,                1,        0,    2,    0]
+
 @block
-def test_axi4s_packer():
+def test_axi4s_packer(writeDelays, readDelays):
 
     clk = Signal(False)
     reset = ResetSignal(0, active=1, isasync=False)
@@ -40,7 +44,8 @@ def test_axi4s_packer():
     def monitor():
         for i in range(100):
             yield clk.negedge;
-        raise StopSimulation("Ending simulations after 100 cycles");
+        print("Simulation did not end successfully: timeout after 100 cycles")
+        quit(-1)
 
 
     @instance
@@ -93,6 +98,8 @@ def test_axi4s_packer():
 
     return clkgen,  axi4s_packer_inst, write, read, monitor
 
-tb = test_axi4s_packer();
+tb = test_axi4s_packer(writeDelays, readDelays);
 tb.config_sim(trace=True)
+tb.run_sim();
+tb = test_axi4s_packer(writeDelaysPaused, readDelaysPaused);
 tb.run_sim();

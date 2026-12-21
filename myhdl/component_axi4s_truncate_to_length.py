@@ -34,6 +34,7 @@ def axi4s_truncate_to_length(reset, clk, i, o, maximum_length):
         else:
             i.ready.next = 1
             tValidOut.next = 0
+            o.data.next = i.data            # not valid; assigned so no latch is inferred
         
 
     @always_seq(clk.posedge, reset=reset)

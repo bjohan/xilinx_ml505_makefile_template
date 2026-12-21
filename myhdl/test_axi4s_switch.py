@@ -44,7 +44,8 @@ def test_axi4s_switch():
     def monitor():
         for j in range(100):
             yield clk.negedge;
-        raise StopSimulation("Ending simulations after 100 cycles");
+        print("Simulation did not end successfully: timeout after 100 cycles")
+        quit(-1)
 
     @instance
     def gen_reset():

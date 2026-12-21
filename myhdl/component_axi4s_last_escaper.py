@@ -33,6 +33,7 @@ def axi4s_last_escaper(reset, clk,
             tValidOut.next = i.valid;
             tReadyOut.next = o.ready;
         elif transfer and i.last:
+            tDataOut.next = i.data      # not valid; assigned so no latch is inferred
             tReadyOut.next = 0
             tValidOut.next = 0
             
