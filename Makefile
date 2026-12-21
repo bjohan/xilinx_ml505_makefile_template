@@ -128,7 +128,7 @@ endef
 export BITGEN_OPTS
 
 define COREGEN_OPTS
-ET addpads = false
+SET addpads = false
 SET asysymbol = true
 SET busformat = BusFormatAngleBracketNotRipped
 SET createndf = false

@@ -1,4 +1,4 @@
-ET addpads = false
+SET addpads = false
 SET asysymbol = true
 SET busformat = BusFormatAngleBracketNotRipped
 SET createndf = false
