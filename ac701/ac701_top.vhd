@@ -7,6 +7,8 @@
 -- N, E, S, W, C. Debug core 1 sees the GPIO inputs. The character display is written
 -- only, so RW is low. The XADC samples temperature, VCCINT, VCCAUX, VCCBRAM and VP/VN
 -- continuously, with calibration, at ADCCLK = 125 MHz / 5 = 25 MHz.
+-- The SPI flash (32 MB) is used one bit wide: D0 out, D1 in, W# and HOLD# high; its
+-- clock is the configuration clock pin, so it goes out through STARTUPE2.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -36,7 +38,11 @@ entity ac701_top is
         rgmii_rxd : in std_logic_vector(3 downto 0);
         rgmii_txc : out std_logic;
         rgmii_tx_ctl : out std_logic;
-        rgmii_txd : out std_logic_vector(3 downto 0)
+        rgmii_txd : out std_logic_vector(3 downto 0);
+        flash_d0 : out std_logic;
+        flash_d1 : in std_logic;
+        flash_d2, flash_d3 : out std_logic;
+        flash_cs_n : out std_logic
     );
 end ac701_top;
 
@@ -68,6 +74,7 @@ architecture rtl of ac701_top is
     signal drp_di, drp_do : unsigned(15 downto 0);
     signal drp_do_slv : std_logic_vector(15 downto 0);
     signal drp_en, drp_we, drp_rdy : std_logic;
+    signal flash_sck : std_logic;
 
     -- Fields are sent lowest byte first, so addresses are stored byte-reversed
     function reverse_bytes(a : unsigned) return unsigned is
@@ -119,6 +126,8 @@ begin
               debug0 => debug0, gpo => gpo, gpi => gpi,
               lcd_data => lcd_data, lcd_e => lcd_e, lcd_rs => lcd_rs,
               drp_addr => drp_addr, drp_di => drp_di, drp_do => drp_do, drp_en => drp_en, drp_we => drp_we, drp_rdy => drp_rdy,
+              flash_size => to_unsigned(32 * 1024 * 1024, 32), flash_sck => flash_sck, flash_cs_n => flash_cs_n,
+              flash_mosi => flash_d0, flash_miso => flash_d1,
               i_data => request_data, i_valid => request_valid, i_ready => request_ready, i_last => request_last,
               o_data => reply_data, o_valid => reply_valid, o_ready => reply_ready, o_last => reply_last);
 
@@ -184,6 +193,14 @@ begin
               alm => open, busy => open, channel => open, eoc => open, eos => open,
               jtagbusy => open, jtaglocked => open, jtagmodified => open, muxaddr => open, ot => open);
     drp_do <= unsigned(drp_do_slv);
+
+    i_startup : STARTUPE2
+    generic map (PROG_USR => "FALSE", SIM_CCLK_FREQ => 0.0)
+    port map (cfgclk => open, cfgmclk => open, eos => open, preq => open,
+              clk => '0', gsr => '0', gts => '0', keyclearb => '1', pack => '0',
+              usrcclko => flash_sck, usrcclkts => '0', usrdoneo => '1', usrdonets => '1');
+    flash_d2 <= '1';
+    flash_d3 <= '1';
     gpi <= unsigned(button) & "0000" & unsigned(dip_sw);
     debug0 <= "000" & gpi;
 end rtl;

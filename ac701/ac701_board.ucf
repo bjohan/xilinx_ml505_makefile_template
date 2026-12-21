@@ -66,3 +66,10 @@ NET "rgmii_rx_ctl" OFFSET = IN 1.2 ns VALID 2.4 ns BEFORE "rgmii_rxc" RISING;
 NET "rgmii_rx_ctl" OFFSET = IN 1.2 ns VALID 2.4 ns BEFORE "rgmii_rxc" FALLING;
 NET "rgmii_rxd<*>" OFFSET = IN 1.2 ns VALID 2.4 ns BEFORE "rgmii_rxc" RISING;
 NET "rgmii_rxd<*>" OFFSET = IN 1.2 ns VALID 2.4 ns BEFORE "rgmii_rxc" FALLING;
+
+# Quad SPI flash N25Q256A (UG952 table 1-5); its clock is CCLK (H13), driven through STARTUPE2
+NET "flash_d0" LOC = "R14" | IOSTANDARD = LVCMOS33; #FLASH_D0, DQ0
+NET "flash_d1" LOC = "R15" | IOSTANDARD = LVCMOS33; #FLASH_D1, DQ1
+NET "flash_d2" LOC = "P14" | IOSTANDARD = LVCMOS33; #FLASH_D2, W#
+NET "flash_d3" LOC = "N14" | IOSTANDARD = LVCMOS33; #FLASH_D3, HOLD#
+NET "flash_cs_n" LOC = "P18" | IOSTANDARD = LVCMOS33; #QSPI_IC_CS_B

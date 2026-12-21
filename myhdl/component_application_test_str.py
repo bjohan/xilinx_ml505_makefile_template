@@ -8,12 +8,13 @@ from component_function_gpio import function_gpio
 from component_function_lcd_display import function_lcd_display
 from component_function_xadc import function_xadc
 from component_function_stream import function_stream
+from component_function_spi_flash import function_spi_flash
 from interface_axi4s import Axi4sInterface
 
 
 
 @block
-def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o, mdio_clk_o, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy):
+def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o, mdio_clk_o, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy, flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso):
     mdio_out_r = Signal(False)
     mdio_tristate_r = Signal(False)
     mdio_clk_r = Signal(False)
@@ -27,6 +28,7 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
     funcaddr5= 0x09
     funcaddr6= 0x0B
     funcaddr7= 0x0D
+    funcaddr8= 0x0F
     #debug0 = Signal(modbv(0)[73:0])
     debug1 = Signal(modbv(0)[4:]) 
 
@@ -68,6 +70,12 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
 
     i_stream0 = Axi4sInterface(8);
     o_stream0 = Axi4sInterface(8);
+
+    i_stream0_to_flash0 = Axi4sInterface(8);
+    o_stream0_to_flash0 = Axi4sInterface(8);
+
+    i_flash0 = Axi4sInterface(8);
+    o_flash0 = Axi4sInterface(8);
     
     through = Axi4sInterface(8);
  
@@ -89,8 +97,11 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
     axi4s_address_branch_inst6 = axi4s_address_branch(reset, clk, o_lcd0_to_xadc0, i_lcd0_to_xadc0, i_xadc0, o_xadc0, funcaddr6, i_xadc0_to_stream0, o_xadc0_to_stream0)
     xadc_inst0 = function_xadc(reset, clk, i_xadc0, o_xadc0, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy)
 
-    axi4s_address_branch_inst7 = axi4s_address_branch(reset, clk, o_xadc0_to_stream0, i_xadc0_to_stream0, i_stream0, o_stream0, funcaddr7, through, through)
+    axi4s_address_branch_inst7 = axi4s_address_branch(reset, clk, o_xadc0_to_stream0, i_xadc0_to_stream0, i_stream0, o_stream0, funcaddr7, i_stream0_to_flash0, o_stream0_to_flash0)
     stream_inst0 = function_stream(reset, clk, i_stream0, o_stream0)
+
+    axi4s_address_branch_inst8 = axi4s_address_branch(reset, clk, o_stream0_to_flash0, i_stream0_to_flash0, i_flash0, o_flash0, funcaddr8, through, through)
+    flash_inst0 = function_spi_flash(reset, clk, i_flash0, o_flash0, flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso)
 
     @always_comb
     def comb():
@@ -107,4 +118,4 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
         #debug0.next=debug0+1
         #debug1.next=debug1+1
 
-    return axi4s_address_branch_inst, debug_core_inst0, axi4s_address_branch_inst2, debug_core_inst1, axi4s_address_branch_inst3, mdio_interface_inst0, axi4s_address_branch_inst4, gpio_inst0, axi4s_address_branch_inst5, lcd_inst0, axi4s_address_branch_inst6, xadc_inst0, axi4s_address_branch_inst7, stream_inst0, logic, comb
+    return axi4s_address_branch_inst, debug_core_inst0, axi4s_address_branch_inst2, debug_core_inst1, axi4s_address_branch_inst3, mdio_interface_inst0, axi4s_address_branch_inst4, gpio_inst0, axi4s_address_branch_inst5, lcd_inst0, axi4s_address_branch_inst6, xadc_inst0, axi4s_address_branch_inst7, stream_inst0, axi4s_address_branch_inst8, flash_inst0, logic, comb

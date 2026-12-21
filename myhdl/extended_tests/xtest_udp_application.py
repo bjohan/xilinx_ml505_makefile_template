@@ -25,7 +25,7 @@ def words(*values):
 
 ENUMERATION = [[0xFF], [1, 0xFF, 1], [1, 0xFF] + words(1, 16, 1024) + [0, 0], [3, 0xFF, 1], [3, 0xFF] + words(1, 4, 4096) + [0],
                [5, 0xFF, 2], [7, 0xFF, 3], [7, 0xFF] + words(3, (13 << 16) | 8), [9, 0xFF, 4],
-               [9, 0xFF] + words(4, (2 << 16) | 16), [0x0B, 0xFF, 5], [0x0D, 0xFF, 6]]
+               [9, 0xFF] + words(4, (2 << 16) | 16), [0x0B, 0xFF, 5], [0x0D, 0xFF, 6], [0x0F, 0xFF, 7], [0x0F, 0xFF] + words(7, 0)]
 
 def run(seed, pattern, trace):
     rnd = random.Random(seed)
@@ -48,11 +48,14 @@ def run(seed, pattern, trace):
         lcd_data, lcd_e, lcd_rs = Signal(intbv(0)[4:]), Signal(False), Signal(False)
         drp_addr, drp_di, drp_do = Signal(intbv(0)[7:]), Signal(intbv(0)[16:]), Signal(intbv(0)[16:])
         drp_en, drp_we, drp_rdy = Signal(False), Signal(False), Signal(False)
+        flash_size = Signal(intbv(0)[32:])
+        flash_sck, flash_cs_n, flash_mosi, flash_miso = Signal(False), Signal(True), Signal(False), Signal(False)
         eth_inst = ethernet_udp(reset_rx, clk_rx, rxd, rx_dv, reset, clk, txd, tx_en, tx_er, mac, ip, udpPort,
                                 udpRequests, udpReplies, goodFrame, badFrame)
         router_inst = axi4s_reply_router(reset, clk, uartRequests, udpRequests, requests, replies, uartReplies, udpReplies, 2048)
         app_inst = application_test_str(reset, clk, requests, replies, mdio_in, mdio_out, mdio_t, mdc, debug0, gpo, gpi,
-                                        lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy)
+                                        lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy,
+                                        flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso)
 
         @always(delay(1000))
         def clkgen():

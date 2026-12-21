@@ -47,6 +47,8 @@ def simulation_serial_and_escaping():
     drp_en = Signal(False)
     drp_we = Signal(False)
     drp_rdy = Signal(False)
+    flash_size = Signal(intbv(0)[32:])
+    flash_sck, flash_cs_n, flash_mosi, flash_miso = Signal(False), Signal(True), Signal(False), Signal(False)
 
     i = Axi4sInterface(8)
     toskid = Axi4sInterface(8)
@@ -61,7 +63,7 @@ def simulation_serial_and_escaping():
     rs232rx_input_inst = rs232rx(reset, clk, toskid, ser_in, baudDiv)
     skidbuffer_inst = axi4s_skidbuf(reset, clk, toskid, todeesc)
     deescaper_inst = axi4s_last_deescaper(reset, clk, todeesc, framed, frameError, 0xc0, 0x03)
-    app_inst = application_test_str(reset, clk, framed, appout, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy)
+    app_inst = application_test_str(reset, clk, framed, appout, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy, flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso)
     fifo_inst = axi4s_fifo(reset, clk, appout, buffered, 1024)
     escaper_inst = axi4s_last_escaper(reset, clk, buffered, totx, 0xc0, 0x03)
     rs232tx_output_inst = rs232tx(reset, clk, totx, ser_out, baudDiv)

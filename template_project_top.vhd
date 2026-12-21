@@ -255,7 +255,14 @@ begin
             drp_do => drp_do,
             drp_en => open,
             drp_we => open,
-            drp_rdy => drp_rdy
+            drp_rdy => drp_rdy,
+
+            -- no SPI flash yet (its pins need the schematic); size 0 tells the PC
+            flash_size => (others => '0'),
+            flash_sck => open,
+            flash_cs_n => open,
+            flash_mosi => open,
+            flash_miso => '0'
         );
 
     drp_do <= (others => '0');
