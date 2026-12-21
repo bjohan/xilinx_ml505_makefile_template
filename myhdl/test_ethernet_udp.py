@@ -1,31 +1,38 @@
 from myhdl import *
-from component_ethernet_ping import ethernet_ping
+from interface_axi4s import Axi4sInterface
+from component_ethernet_udp import ethernet_udp
 import tb_ethernet as te
 
-# On GMII: an ARP request for our IP, a ping to us, a UDP packet, an ARP request for
-# another IP and a second ping. Out come the ARP reply and the two echo replies, with
-# preamble and FCS, and nothing else.
+# On GMII: an ARP request for our IP, a ping to us, a UDP packet of 4 bytes to port 4660,
+# one to port 4661, an ARP request for another IP and a second ping. The UDP requests are
+# connected to the replies. Out come the ARP reply, the first echo reply, the UDP payload
+# sent back and the second echo reply, with preamble and FCS, and nothing else.
 MAC = [0x02, 0, 0, 0, 0, 1]
 IP = [192, 168, 1, 10]
 PC = [0x10, 0xFF, 0xE0, 0xDC, 0xD2, 0x23]
 PC_IP = [192, 168, 1, 1]
+PORT = 4660
 frames = [te.arp(te.BROADCAST, PC, 1, PC, PC_IP, [0] * 6, IP),
           te.ping(MAC, PC, PC_IP, IP, 0x0BAD, 1, list(range(56))),
-          te.ipv4(MAC, PC, PC_IP, IP, 17, [0x12, 0x34, 0x12, 0x34, 0, 12, 0, 0, 1, 2, 3, 4]),
+          te.udp(MAC, PC, PC_IP, IP, 50001, PORT, [1, 2, 3, 4]),
+          te.udp(MAC, PC, PC_IP, IP, 50001, PORT + 1, [5, 6, 7, 8]),
           te.arp(te.BROADCAST, PC, 1, PC, PC_IP, [0] * 6, [192, 168, 1, 11]),
           te.ping(MAC, PC, PC_IP, IP, 0x0BAD, 2, list(range(100)))]
-replies = [te.arp_reply_to(frames[0], MAC, IP), te.echo_reply_to(frames[1], MAC), te.echo_reply_to(frames[4], MAC)]
+replies = [te.arp_reply_to(frames[0], MAC, IP), te.echo_reply_to(frames[1], MAC),
+           te.udp(PC, MAC, IP, PC_IP, PORT, 50001, [1, 2, 3, 4], ident=0), te.echo_reply_to(frames[5], MAC)]
 
 @block
-def test_ethernet_ping():
+def test_ethernet_udp():
     clk_rx, clk = Signal(False), Signal(False)
     reset_rx = ResetSignal(1, active=1, isasync=False)
     reset = ResetSignal(1, active=1, isasync=False)
     rxd, txd = Signal(intbv(0)[8:]), Signal(intbv(0)[8:])
     rx_dv, tx_en, tx_er = Signal(False), Signal(False), Signal(False)
     mac, ip = Signal(intbv(te.reg(MAC))[48:]), Signal(intbv(te.reg(IP))[32:])
+    udpPort = Signal(intbv(te.reg([PORT >> 8, PORT & 0xFF]))[16:])
+    loop = Axi4sInterface(8)
     goodFrame, badFrame = Signal(False), Signal(False)
-    dut = ethernet_ping(reset_rx, clk_rx, rxd, rx_dv, reset, clk, txd, tx_en, tx_er, mac, ip, goodFrame, badFrame)
+    dut = ethernet_udp(reset_rx, clk_rx, rxd, rx_dv, reset, clk, txd, tx_en, tx_er, mac, ip, udpPort, loop, loop, goodFrame, badFrame)
     got = []
 
     @always(delay(501))
@@ -91,6 +98,6 @@ def test_ethernet_ping():
 
     return dut, clkgen, clkgen_rx, monitor, write, read
 
-tb = test_ethernet_ping()
+tb = test_ethernet_udp()
 tb.config_sim(trace=True)
 tb.run_sim()

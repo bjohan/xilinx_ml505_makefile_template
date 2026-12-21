@@ -2,24 +2,30 @@ import random
 import xtb, xeth
 import tb_ethernet as te
 from myhdl import block, instance, always, delay, Signal, ResetSignal, intbv, StopSimulation
-from component_ethernet_ping import ethernet_ping
+from interface_axi4s import Axi4sInterface
+from component_ethernet_udp import ethernet_udp
 
 # A random mix on GMII: ARP requests for our IP (sometimes several in a row) and for
-# others, ARP replies, pings to us of random sizes, pings to other addresses, UDP,
-# other ethertypes and frames with a bad FCS. The PHY clock is 0.1% slower, equal or
+# others, ARP replies, pings to us of random sizes, pings to other addresses, UDP to our
+# port and to others, other ethertypes and frames with a bad FCS. The UDP requests are
+# connected to the replies, so each UDP packet to us is sent back; all come from one PC.
+# After each the line is idle for its length, as the answers behind it wait that long. The PHY clock is 0.1% slower, equal or
 # 0.1% faster than ours. Half the runs also have a burst: a ping of 1472 bytes, then
 # three ARP requests right after it, so ARP and echo replies meet at the merge. Each
-# ARP request for us and each ping to us is answered once, ARP replies in order and
-# echo replies in order; nothing else is sent.
+# ARP request for us, ping to us and UDP packet to us is answered once, each kind in
+# order; nothing else is sent.
 MAC = [0x02, 0, 0, 0, 0, 1]
 IP = [192, 168, 1, 10]
+PORT = 4660
+PC = [0x10, 0xFF, 0xE0, 0xDC, 0xD2, 0x23]
+PC_IP = [192, 168, 1, 1]
 
 def random_frame(rnd):
     peer = [rnd.randint(0, 255) & 0xFE] + [rnd.randint(0, 255) for _ in range(5)]
     peer_ip = [192, 168, 1, rnd.randint(1, 254)]
     other_ip = [192, 168, 1, rnd.choice([11, 9, 100])]
     kind = rnd.choice(['arp', 'arp', 'arp_other', 'arp_reply', 'ping', 'ping', 'ping',
-                       'ping_other_ip', 'ping_other_mac', 'udp', 'other'])
+                       'ping_other_ip', 'ping_other_mac', 'udp', 'udp', 'udp', 'udp_other', 'other'])
     if kind == 'arp':
         return te.arp(te.BROADCAST, peer, 1, peer, peer_ip, [0] * 6, IP), 'arp'
     if kind == 'arp_other':
@@ -36,7 +42,9 @@ def random_frame(rnd):
     if kind == 'ping_other_mac':
         return te.ping(peer, peer, peer_ip, IP, ident, seq, data), None
     if kind == 'udp':
-        return te.ipv4(MAC, peer, peer_ip, IP, 17, [0x12, 0x34, 0x12, 0x34, (8 + size) >> 8, (8 + size) & 0xFF, 0, 0] + data), None
+        return te.udp(MAC, PC, PC_IP, IP, 50001, PORT, data or [0xFF]), 'udp'
+    if kind == 'udp_other':
+        return te.udp(MAC, peer, peer_ip, IP, 50001, PORT ^ (1 << rnd.randint(0, 15)), data), None
     return MAC + peer + [0x88, 0xB5] + [rnd.randint(0, 255) for _ in range(46 + size % 100)], None
 
 def run(seed, pattern, trace):
@@ -61,15 +69,22 @@ def run(seed, pattern, trace):
         wire.append(te.with_preamble(f + c, rnd.randint(1, 7)))
     arp_replies = [te.arp_reply_to(f, MAC, IP) for (f, kind), b in zip(mix, bad) if kind == 'arp' and not b]
     echo_replies = [te.echo_reply_to(f, MAC) for (f, kind), b in zip(mix, bad) if kind == 'ping' and not b]
+    udp_replies = []
+    for (f, kind), b in zip(mix, bad):
+        if kind == 'udp' and not b:
+            length = (f[38] << 8 | f[39]) - 8
+            udp_replies.append(te.udp(PC, MAC, IP, PC_IP, PORT, 50001, f[42:42 + length], ident=0))
     out, idles, problems, counts, done = [], [], [], [0, 0], [False]
 
     sent = [0]
 
     def idle():
+        f, kind = mix[sent[0]]
+        after = len(f) if kind == 'udp' else 0
         sent[0] += 1
         if sent[0] - 1 in burst or rnd.random() < 0.3:
-            return 12            # back to back
-        return 12 + (rnd.randint(1, pattern.gap_max) if rnd.random() < pattern.gap_p else 0)
+            return 12 + after    # back to back
+        return 12 + after + (rnd.randint(1, pattern.gap_max) if rnd.random() < pattern.gap_p else 0)
 
     @block
     def bench():
@@ -79,8 +94,10 @@ def run(seed, pattern, trace):
         rxd, txd = Signal(intbv(0)[8:]), Signal(intbv(0)[8:])
         rx_dv, tx_en, tx_er = Signal(False), Signal(False), Signal(False)
         mac, ip = Signal(intbv(te.reg(MAC))[48:]), Signal(intbv(te.reg(IP))[32:])
+        udpPort = Signal(intbv(te.reg([PORT >> 8, PORT & 0xFF]))[16:])
+        loop = Axi4sInterface(8)
         goodFrame, badFrame = Signal(False), Signal(False)
-        dut = ethernet_ping(reset_rx, clk_rx, rxd, rx_dv, reset, clk, txd, tx_en, tx_er, mac, ip, goodFrame, badFrame)
+        dut = ethernet_udp(reset_rx, clk_rx, rxd, rx_dv, reset, clk, txd, tx_en, tx_er, mac, ip, udpPort, loop, loop, goodFrame, badFrame)
 
         @always(delay(tc // 2))
         def clkgen():
@@ -125,16 +142,17 @@ def run(seed, pattern, trace):
     tb.config_sim(trace=trace)
     tb.run_sim(quiet=1)
     tb.quit_sim()
-    name = "ethernet_ping %s seed=%d periods %d/%d" % (pattern, seed, tc, trx)
+    name = "ethernet_udp %s seed=%d periods %d/%d" % (pattern, seed, tc, trx)
     if problems:
         xtb.fail("%s: %s" % (name, problems[0]))
-    got_arp, got_echo = [], []
+    got_arp, got_echo, got_udp = [], [], []
     for n, g in enumerate(out):
         body = g[8:-4]
         if g[:8] != te.with_preamble([]) or te.fcs(body) != g[-4:]:
             xtb.fail("%s: reply %d has a wrong preamble or FCS" % (name, n))
-        (got_arp if body[12:14] == [0x08, 0x06] else got_echo).append(body)
-    for kind, got, expected in (("ARP", got_arp, arp_replies), ("echo", got_echo, echo_replies)):
+        (got_arp if body[12:14] == [0x08, 0x06] else got_udp if body[23] == 17 else got_echo).append(body)
+    for kind, got, expected in (("ARP", got_arp, arp_replies), ("echo", got_echo, echo_replies),
+                                ("UDP", got_udp, udp_replies)):
         if len(got) != len(expected):
             xtb.fail("%s: %d %s replies, expected %d" % (name, len(got), kind, len(expected)))
         for n, (g, e) in enumerate(zip(got, expected)):
@@ -144,7 +162,7 @@ def run(seed, pattern, trace):
     if counts != [len(mix) - sum(bad), sum(bad)]:
         xtb.fail("%s: goodFrame pulsed %d times and badFrame %d, for %d good and %d bad frames"
                  % (name, counts[0], counts[1], len(mix) - sum(bad), sum(bad)))
-    print("ok   %s  %d ARP and %d echo replies" % (name, len(got_arp), len(got_echo)))
+    print("ok   %s  %d ARP, %d echo and %d UDP replies" % (name, len(got_arp), len(got_echo), len(got_udp)))
 
 if __name__ == "__main__":
-    xtb.main("ethernet_ping", run)
+    xtb.main("ethernet_udp", run)

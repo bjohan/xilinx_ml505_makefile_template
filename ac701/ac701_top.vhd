@@ -1,7 +1,8 @@
--- AC701 top level: application_test_str over the USB-UART at 115200 baud.
--- Ethernet: ethernet_ping answers ARP and ping for 192.168.1.10, from
--- 02:00:00:00:00:01, over RGMII at 1 Gb/s. LED 3 toggles for each good frame
--- received, LED 2 for each dropped one. MDIO and the PHY reset are connected.
+-- AC701 top level: application_test_str over the USB-UART at 115200 baud and over UDP
+-- port 4660; replies go to whichever sent the last request.
+-- Ethernet: ethernet_udp receives and sends UDP and answers ARP and ping for
+-- 192.168.1.10, from 02:00:00:00:00:01, over RGMII at 1 Gb/s. LED 3 toggles for each good
+-- frame received, LED 2 for each dropped one. MDIO and the PHY reset are connected.
 -- GPIO outputs 1:0 drive LEDs 1:0; inputs 3:0 read the DIP switches, 12:8 the buttons
 -- N, E, S, W, C. Debug core 1 sees the GPIO inputs. The character display is written
 -- only, so RW is low. The XADC samples temperature, VCCINT, VCCAUX, VCCBRAM and VP/VN
@@ -48,6 +49,13 @@ architecture rtl of ac701_top is
     signal i_framed_valid, i_framed_ready, i_framed_last : std_logic;
     signal o_framed_data : unsigned(7 downto 0);
     signal o_framed_valid, o_framed_ready, o_framed_last : std_logic;
+    -- The application's requests and replies, and UDP's
+    signal request_data, reply_data : unsigned(7 downto 0);
+    signal request_valid, request_ready, request_last : std_logic;
+    signal reply_valid, reply_ready, reply_last : std_logic;
+    signal udp_request_data, udp_reply_data : unsigned(7 downto 0);
+    signal udp_request_valid, udp_request_ready, udp_request_last : std_logic;
+    signal udp_reply_valid, udp_reply_ready, udp_reply_last : std_logic;
     signal tx_data : unsigned(7 downto 0);
     signal tx_valid, tx_ready : std_logic;
 
@@ -74,6 +82,7 @@ architecture rtl of ac701_top is
     end function;
     constant mac : unsigned(47 downto 0) := reverse_bytes(x"020000000001"); -- 02:00:00:00:00:01
     constant ip : unsigned(31 downto 0) := reverse_bytes(x"C0A8010A");      -- 192.168.1.10
+    constant udp_port : unsigned(15 downto 0) := reverse_bytes(to_unsigned(4660, 16));
     signal clk_rx : std_logic;
     signal rst_rx_meta, rst_rx : std_logic := '1';
     signal gmii_rxd, gmii_txd : unsigned(7 downto 0);
@@ -95,14 +104,23 @@ begin
               i_data => rx_data, i_valid => rx_valid, i_ready => rx_ready,
               o_data => i_framed_data, o_valid => i_framed_valid, o_ready => i_framed_ready, o_last => i_framed_last);
 
+    i_reply_router : entity work.axi4s_reply_router
+    port map (reset => rst, clk => clk,
+              ia_data => i_framed_data, ia_valid => i_framed_valid, ia_ready => i_framed_ready, ia_last => i_framed_last,
+              ib_data => udp_request_data, ib_valid => udp_request_valid, ib_ready => udp_request_ready, ib_last => udp_request_last,
+              o_data => request_data, o_valid => request_valid, o_ready => request_ready, o_last => request_last,
+              r_data => reply_data, r_valid => reply_valid, r_ready => reply_ready, r_last => reply_last,
+              oa_data => o_framed_data, oa_valid => o_framed_valid, oa_ready => o_framed_ready, oa_last => o_framed_last,
+              ob_data => udp_reply_data, ob_valid => udp_reply_valid, ob_ready => udp_reply_ready, ob_last => udp_reply_last);
+
     i_application : entity work.application_test_str
     port map (reset => rst, clk => clk,
               mdio_in => mdio_from_phy, mdio_out_o => mdio_to_phy, mdio_tristate_o => mdio_tristate, mdio_clk_o => phy_mdc,
               debug0 => debug0, gpo => gpo, gpi => gpi,
               lcd_data => lcd_data, lcd_e => lcd_e, lcd_rs => lcd_rs,
               drp_addr => drp_addr, drp_di => drp_di, drp_do => drp_do, drp_en => drp_en, drp_we => drp_we, drp_rdy => drp_rdy,
-              i_data => i_framed_data, i_valid => i_framed_valid, i_ready => i_framed_ready, i_last => i_framed_last,
-              o_data => o_framed_data, o_valid => o_framed_valid, o_ready => o_framed_ready, o_last => o_framed_last);
+              i_data => request_data, i_valid => request_valid, i_ready => request_ready, i_last => request_last,
+              o_data => reply_data, o_valid => reply_valid, o_ready => reply_ready, o_last => reply_last);
 
     i_escaper : entity work.axi4s_last_escaper
     port map (reset => rst, clk => clk,
@@ -130,10 +148,13 @@ begin
     port map (refclk => clk_200, rst => rst, rgmii_rxc => rgmii_rxc, rgmii_rx_ctl => rgmii_rx_ctl, rgmii_rxd => rgmii_rxd,
               clk_rx => clk_rx, rxd => gmii_rxd, rx_dv => gmii_rx_dv);
 
-    i_ping : entity work.ethernet_ping
+    i_udp : entity work.ethernet_udp
     port map (reset_rx => rst_rx, clk_rx => clk_rx, rxd => gmii_rxd, rx_dv => gmii_rx_dv,
               reset => rst, clk => clk, txd => gmii_txd, tx_en => gmii_tx_en, tx_er => gmii_tx_er,
-              mac => mac, ip => ip, goodFrame => good_frame, badFrame => bad_frame);
+              mac => mac, ip => ip, udpPort => udp_port,
+              requests_data => udp_request_data, requests_valid => udp_request_valid, requests_ready => udp_request_ready, requests_last => udp_request_last,
+              replies_data => udp_reply_data, replies_valid => udp_reply_valid, replies_ready => udp_reply_ready, replies_last => udp_reply_last,
+              goodFrame => good_frame, badFrame => bad_frame);
 
     i_rgmii_tx : entity work.rgmii_tx
     port map (clk => clk, txd => gmii_txd, tx_en => gmii_tx_en, tx_er => gmii_tx_er,
