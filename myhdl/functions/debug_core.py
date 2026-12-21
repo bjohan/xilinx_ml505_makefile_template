@@ -132,7 +132,9 @@ class DebugCore:
                 tword = list(payload[12:])
                 tword.reverse()
                 tword = bytes(tword)
-                data.append(bitstring.BitArray(reversed(list(bitstring.BitArray(tword)))))
+                word = bitstring.BitArray(tword)
+                word.reverse()
+                data.append(word)
                 if length -1 == current:
                     break
             except queue.Empty:
