@@ -77,7 +77,8 @@ def axi4s_packet_fifo(reset, clk, i, discard, o, length_out, depth, dropWhenFull
     
     #instances
     dpbram_inst = dpbram(clk, w, waddr, writeWord, dout_a_notused, clk, ra, readWord, depth)
-    length_fifo_inst = dpbram_fifo(reset, clk, length_in, length_we, length_in_ready, length_rd, length_re, length_out_valid, length_empty, length_new_data, 128)
+    # A frame has at least one word, so a length FIFO of the same depth never fills first
+    length_fifo_inst = dpbram_fifo(reset, clk, length_in, length_we, length_in_ready, length_rd, length_re, length_out_valid, length_empty, length_new_data, depth)
     skidbuf_inst = axi4s_skidbuf(reset, clk, u, ub)
 
     @always_comb

@@ -29,8 +29,8 @@ test_%.vcd: test_%.py component_%.py $(PYTHON)
 	$(PYTHON) $<
 	rm -f $(@:.vcd=.*.*.vcd)
 
-# The drop mode of the packet FIFO has a test of its own
-test_axi4s_packet_fifo_drop.vcd: test_axi4s_packet_fifo_drop.py component_axi4s_packet_fifo.py $(PYTHON)
+# The drop mode and short frames of the packet FIFO have tests of their own
+test_axi4s_packet_fifo_%.vcd: test_axi4s_packet_fifo_%.py component_axi4s_packet_fifo.py $(PYTHON)
 	$(PYTHON) $<
 
 # Any block can contain any other, so all are regenerated when one changes
