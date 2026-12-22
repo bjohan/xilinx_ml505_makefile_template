@@ -2,16 +2,17 @@ from myhdl import *
 from functions.function_ids import functionId
 
 t_State = enum('S_IDLE', 'S_COUNT', 'S_WORD', 'S_WRITTEN', 'S_HEADER', 'S_READ', 'S_OUT', 'S_TO_WRITE',
-               'S_CYCLE', 'S_BROADCAST')
+               'S_CYCLE', 'S_SAMPLE', 'S_BROADCAST')
 
 # The FPGA's configuration port (ICAPE2 on 7 series, ICAP_VIRTEX5 on Virtex-5), the chip's
 # serial number (DNA_PORT) and a value from the bitstream (USR_ACCESS). A request: a read
 # count (16 bits, lowest byte first), then 32-bit words to write, lowest byte first; a
 # last word that is not whole is dropped. The words are written with cs_n low and
 # rdwr_n low, then read count words are read with rdwr_n high and sent back. rdwr_n only
-# changes while cs_n is high. Reply: a 0 byte when the words are written, then the words
-# read, lowest byte first. The port gets one clock per 4 of ours, icap_clk, so a slow
-# port (100 MHz at most) needs no clock of its own; the bits of each word go as given.
+# changes in a port clock with cs_n high. Reply: a 0 byte when the words are written,
+# then the words read, lowest byte first. The port's clock, icap_clk, runs all the time
+# at a quarter of ours (100 MHz at most), as the port needs clocks to restart the FPGA;
+# cs_n is low for one port clock per word. The bits of each word go as given.
 # After reset the 57-bit DNA is shifted in with dna_clk.
 # Broadcast reply: the function id, then the id, usr_access and the DNA, 32 bits each.
 @block
@@ -21,8 +22,8 @@ def function_config(reset, clk, i, o, icap_clk, icap_cs_n, icap_rdwr_n, icap_i, 
         raise ValueError("function_config: the bus must be 8 bits wide, got %d" % len(i.data))
     myFunctionId = Signal(intbv(functionId['config'])[32:])
     state = Signal(t_State.S_IDLE)
-    returnTo = Signal(t_State.S_IDLE)               # where S_CYCLE goes when the port cycle ends
-    phase = Signal(modbv(0)[2:])                    # quarter of a port cycle: 1 clock up, 3 sample, clock down
+    returnTo = Signal(t_State.S_IDLE)               # where S_SAMPLE goes when the port cycle ends
+    phase = Signal(modbv(0)[2:])                    # quarter of a port clock: rises after 0, falls after 2
     dnaMode = Signal(True)                          # cycles go to the DNA port; set until the DNA is in
     dnaCount = Signal(intbv(0, min=0, max=59))
     dna = Signal(modbv(0)[57:])
@@ -40,6 +41,9 @@ def function_config(reset, clk, i, o, icap_clk, icap_cs_n, icap_rdwr_n, icap_i, 
     csR = Signal(True)
     rdwrR = Signal(False)
     iR = Signal(intbv(0)[32:])
+    csP = Signal(True)                              # inputs of the next port cycle
+    rdwrP = Signal(False)
+    iP = Signal(intbv(0)[32:])
     dnaClkR = Signal(False)
     dnaReadR = Signal(False)
     dnaShiftR = Signal(False)
@@ -67,6 +71,12 @@ def function_config(reset, clk, i, o, icap_clk, icap_cs_n, icap_rdwr_n, icap_i, 
     def logic():
         if oValid and o.ready:
             oValid.next = 0
+        phase.next = phase + 1
+        if phase == 0:
+            clkR.next = 1
+        elif phase == 2:
+            clkR.next = 0
+            dnaClkR.next = 0
 
         if state == t_State.S_IDLE:
             if dnaMode:
@@ -105,9 +115,9 @@ def function_config(reset, clk, i, o, icap_clk, icap_cs_n, icap_rdwr_n, icap_i, 
                 word.next = concat(i.data, word[32:8])
                 if nBytes == 3:
                     nBytes.next = 0
-                    iR.next = concat(i.data, word[32:8])
-                    csR.next = 0
-                    rdwrR.next = 0
+                    iP.next = concat(i.data, word[32:8])
+                    csP.next = 0
+                    rdwrP.next = 0
                     if i.last:
                         returnTo.next = t_State.S_WRITTEN
                     else:
@@ -120,7 +130,7 @@ def function_config(reset, clk, i, o, icap_clk, icap_cs_n, icap_rdwr_n, icap_i, 
 
         elif state == t_State.S_WRITTEN:
             # one cycle with cs_n high, then the reply starts
-            csR.next = 1
+            csP.next = 1
             returnTo.next = t_State.S_HEADER
             state.next = t_State.S_CYCLE
 
@@ -132,13 +142,13 @@ def function_config(reset, clk, i, o, icap_clk, icap_cs_n, icap_rdwr_n, icap_i, 
                 if readCount == 0:
                     state.next = t_State.S_IDLE
                 else:
-                    rdwrR.next = 1                  # cs_n is high
+                    rdwrP.next = 1                  # cs_n is high
                     returnTo.next = t_State.S_READ
                     state.next = t_State.S_CYCLE
 
         elif state == t_State.S_READ:
             # each cycle with cs_n low gives one word
-            csR.next = 0
+            csP.next = 0
             returnTo.next = t_State.S_OUT
             nBytes.next = 0
             state.next = t_State.S_CYCLE
@@ -153,31 +163,34 @@ def function_config(reset, clk, i, o, icap_clk, icap_cs_n, icap_rdwr_n, icap_i, 
                 if nBytes == 3:
                     readCount.next = readCount - 1
                     if readCount == 1:
-                        csR.next = 1
+                        csP.next = 1
                         returnTo.next = t_State.S_TO_WRITE
                         state.next = t_State.S_CYCLE
                     else:
                         state.next = t_State.S_READ
 
         elif state == t_State.S_TO_WRITE:
-            rdwrR.next = 0                          # cs_n is high
+            rdwrP.next = 0                          # cs_n is high
             returnTo.next = t_State.S_IDLE
             state.next = t_State.S_CYCLE
 
         elif state == t_State.S_CYCLE:
-            # the inputs were set when this state was entered; the clock rises after one
-            # of our clocks and falls after three, when the port's output is sampled
-            phase.next = phase + 1
-            if phase == 0:
-                if dnaMode:
-                    dnaClkR.next = 1
-                    dna.next = concat(dna[56:0], dna_dout)
-                else:
-                    clkR.next = 1
+            # the inputs go out after phase 3, so they are steady when the clock rises
+            if phase == 3:
+                csR.next = csP
+                rdwrR.next = rdwrP
+                iR.next = iP
+                state.next = t_State.S_SAMPLE
+
+        elif state == t_State.S_SAMPLE:
+            # the clock rises after phase 0; its output is sampled after phase 3, when
+            # cs_n goes high again
+            if phase == 0 and dnaMode:
+                dnaClkR.next = 1
+                dna.next = concat(dna[56:0], dna_dout)
             elif phase == 3:
                 sampled.next = icap_o
-                clkR.next = 0
-                dnaClkR.next = 0
+                csR.next = 1
                 state.next = returnTo
 
         elif state == t_State.S_BROADCAST:

@@ -79,6 +79,8 @@ def test_function_config():
         check(words(replies[-1])[3] == 0x401079FC, "STAT read gave %s" % [hex(w) for w in words(replies[-1])])
         yield ask(request(0, DESYNC))
         yield ask(request(0, SYNC + [0x30020001, 0x400000, 0x30008001, 0x0000000F, 0x20000000]))
+        for n in range(100):
+            yield clk.posedge
         check(reboots == [0x400000], "restarts: %s, expected one at 400000" % reboots)
         yield ask(request(0, [1, 2]) + [7, 7])      # a part word is dropped
         check(not problems, "port model: %s" % problems[:3])

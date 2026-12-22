@@ -7,7 +7,8 @@ from simutil_icap import icap_model, dna_model, swap, IDCODE, STAT, BOOTSTS, WBS
 
 # Random requests as the PC makes them, through models of the port (a random read
 # latency per run) and DNA_PORT: register reads asking for extra words, WBSTAR writes,
-# DESYNC, broadcasts, requests with a part word or nothing to write, and 1-byte frames.
+# restarts (WBSTAR, then IPROG; the model restarts 8 port clocks after IPROG), DESYNC,
+# broadcasts, requests with a part word or nothing to write, and 1-byte frames.
 # Each register read gives the latency in 0 words, the value, then 0 words. Every whole
 # word reaches the port once, in order, with its bits as sent; the port sees rdwr_n
 # change only with cs_n high. The input pauses and the reader is sometimes slow.
@@ -90,11 +91,18 @@ def run(seed, pattern, trace):
                     expect(words(replies[-1]), [0] * latency + [regs.get(reg, 0)] + [0] * extra, "read of register %d" % reg)
                     yield ask(0, DESYNC)
                     expect(replies[-1], [0], "DESYNC")
-                elif r < 0.7:
+                elif r < 0.6:
                     v = rnd.getrandbits(32)
                     yield ask(0, SYNC + [0x30020001, v] + DESYNC)
                     expect(replies[-1], [0], "WBSTAR write")
                     expect(regs.get(WBSTAR), v, "WBSTAR")
+                elif r < 0.7:
+                    v, n = rnd.getrandbits(32), len(reboots)
+                    yield ask(0, SYNC + [0x30020001, v, 0x30008001, 0x0000000F, 0x20000000])
+                    expect(replies[-1], [0], "restart request")
+                    for _ in range(100):
+                        yield clk.posedge
+                    expect(reboots[n:], [v], "restarts after the restart request")
                 elif r < 0.8:
                     yield ask(0, [rnd.getrandbits(32)], [rnd.randrange(256) for _ in range(rnd.randint(1, 3))])
                     expect(replies[-1], [0], "a part word")
