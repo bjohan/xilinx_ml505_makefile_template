@@ -9,10 +9,11 @@ from simutil_icap import icap_model, dna_model, IDCODE, swap
 
 # The whole application as the PC sees it (functions/interface.py). Debug cores sit
 # at addresses 1 and 3, the MDIO interface at 5, the GPIO at 7, the LCD display at 9,
-# the XADC at B, the stream at D, the SPI flash at F, the configuration port at 11. The PC sends a broadcast [FF], MDIO commands to
+# the XADC at B, the stream at D, the SPI flash at F, the configuration port at 11, the
+# start-up macro at 13 (the flash is empty, so nothing is replayed). The PC sends a broadcast [FF], MDIO commands to
 # [5, ...], GPIO requests to [7, ...], text to [9, ...], a register read to [B, ...] (the
 # DRP is not connected, so it times out), a status request to [D, ...], a flash ID read to
-# [F, ...], an IDCODE read to [11, ...] and a frame to an unknown address. Every function answers the
+# [F, ...], an IDCODE read to [11, ...], a status request to [13] and a frame to an unknown address. Every function answers the
 # broadcast with [address, FF, function id] (the debug cores, the GPIO and the display
 # also with their sizes), commands are answered as [address, FF, answer], and the
 # broadcast and the unknown frame come back unchanged.
@@ -34,9 +35,11 @@ def bench(reset, clk, i, o, regs, frames):
     icap_i, icap_o = Signal(intbv(0)[32:]), Signal(intbv(0)[32:])
     dna_clk, dna_read, dna_shift, dna_dout = Signal(False), Signal(False), Signal(False), Signal(False)
     usr_access = Signal(intbv(USR)[32:])
+    macro_skip = Signal(False)
     return (application_test_str(reset, clk, i, o, mdio_in, mdio_out, mdio_t, mdc, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy,
                                  flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso,
-                                 icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, dna_clk, dna_read, dna_shift, dna_dout, usr_access),
+                                 icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, dna_clk, dna_read, dna_shift, dna_dout, usr_access,
+                                 macro_skip),
             phy(mdc, mdio_out, mdio_t, mdio_in, regs, frames),
             spi_flash_model(clk, flash_sck, flash_cs_n, flash_mosi, flash_miso, {}, FLASH_SIZE, [], []),
             icap_model(icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, {IDCODE: 0x03636093}, [], [], 0),
@@ -81,12 +84,14 @@ def run(seed, pattern, trace):
     inputs.append([0x11, 1, 0] + [b for w in idread for b in struct.pack("<I", swap(w))])
     config = [[0x11, 0xFF, 8], [0x11, 0xFF] + list(struct.pack("<IIII", 8, USR, DNA & 0xFFFFFFFF, DNA >> 32)),
               [0x11, 0xFF, 0] + list(struct.pack("<I", swap(0x03636093)))]
-    inputs.append([0x13, 0x42, 0x43])
+    inputs.append([0x13, 3])
+    macro = [[0x13, 0xFF, 9], [0x13, 0xFF] + list(struct.pack("<II", 9, 0x0F00000)), [0x13, 0xFF] + [0] * 10]
+    inputs.append([0x15, 0x42, 0x43])
     debug0 = [[1, 0xFF, 1], [1, 0xFF] + list(struct.pack("<III", 1, 16, 1024)) + [0, 0]]
     debug1 = [[3, 0xFF, 1], [3, 0xFF] + list(struct.pack("<III", 1, 4, 4096)) + [0]]
-    echo = [[0xFF], [0x13, 0x42, 0x43]]
+    echo = [[0xFF], [0x15, 0x42, 0x43]]
     xtb.run_stream("application_test_str", bench, lambda reset, clk, i, o: (reset, clk, i, o, regs, frames),
-                   inputs, debug0 + debug1 + mdio + gpio + lcd + xadc + stream + flash + config + echo, pattern, seed, interleave={0: [debug0, debug1, mdio, gpio, lcd, xadc, stream, flash, config, echo]},
+                   inputs, debug0 + debug1 + mdio + gpio + lcd + xadc + stream + flash + config + macro + echo, pattern, seed, interleave={0: [debug0, debug1, mdio, gpio, lcd, xadc, stream, flash, config, macro, echo]},
                    bubbles_fixed=10**6, word_cycles=1500, trace=trace)
 
 if __name__ == "__main__":

@@ -135,6 +135,7 @@ begin
               flash_mosi => flash_d0, flash_miso => flash_d1,
               icap_clk => icap_clk, icap_cs_n => icap_cs_n, icap_rdwr_n => icap_rdwr_n, icap_i => icap_i, icap_o => icap_o,
               dna_clk => dna_clk, dna_read => dna_read, dna_shift => dna_shift, dna_dout => dna_dout, usr_access => usr_access,
+              macro_skip => button(4), -- held at power-up: the start-up macro is not replayed
               i_data => request_data, i_valid => request_valid, i_ready => request_ready, i_last => request_last,
               o_data => reply_data, o_valid => reply_valid, o_ready => reply_ready, o_last => reply_last);
 

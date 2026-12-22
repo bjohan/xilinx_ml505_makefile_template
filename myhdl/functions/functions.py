@@ -7,6 +7,7 @@ import functions.xadc
 import functions.stream
 import functions.spi_flash
 import functions.config
+import functions.macro
 functionName = {v: k for k, v in functionId.items()}
 functionMap = {
                 functionId['debug_core']:functions.debug_core.DebugCore,
@@ -17,4 +18,5 @@ functionMap = {
                 functionId['stream']:functions.stream.Stream,
                 functionId['spi_flash']:functions.spi_flash.SpiFlash,
                 functionId['config']:functions.config.Config,
+                functionId['macro']:functions.macro.Macro,
 }

@@ -32,8 +32,10 @@ def convert_axi4s_application_test_str(hdl):
     icap_i, icap_o = Signal(intbv(0)[32:]), Signal(intbv(0)[32:])
     dna_clk, dna_read, dna_shift, dna_dout = Signal(False), Signal(False), Signal(False), Signal(False)
     usr_access = Signal(intbv(0)[32:])
+    macro_skip = Signal(False)
     application_test_str_inst = application_test_str(reset, clk, streamIn, streamOut, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy, flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso,
-                         icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, dna_clk, dna_read, dna_shift, dna_dout, usr_access)
+                         icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, dna_clk, dna_read, dna_shift, dna_dout, usr_access,
+                         macro_skip)
 
     application_test_str_inst.convert(hdl=hdl);
 

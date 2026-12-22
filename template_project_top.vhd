@@ -280,7 +280,8 @@ begin
             dna_read => dna_read,
             dna_shift => dna_shift,
             dna_dout => dna_dout,
-            usr_access => usr_access
+            usr_access => usr_access,
+            macro_skip => button(4) -- held at power-up: the start-up macro is not replayed
         );
 
     i_icap : ICAP_VIRTEX5

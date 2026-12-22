@@ -26,7 +26,7 @@ def words(*values):
 ENUMERATION = [[0xFF], [1, 0xFF, 1], [1, 0xFF] + words(1, 16, 1024) + [0, 0], [3, 0xFF, 1], [3, 0xFF] + words(1, 4, 4096) + [0],
                [5, 0xFF, 2], [7, 0xFF, 3], [7, 0xFF] + words(3, (13 << 16) | 8), [9, 0xFF, 4],
                [9, 0xFF] + words(4, (2 << 16) | 16), [0x0B, 0xFF, 5], [0x0D, 0xFF, 6], [0x0F, 0xFF, 7], [0x0F, 0xFF] + words(7, 0),
-               [0x11, 0xFF, 8], [0x11, 0xFF] + words(8, 0, 0, 0)]
+               [0x11, 0xFF, 8], [0x11, 0xFF] + words(8, 0, 0, 0), [0x13, 0xFF, 9], [0x13, 0xFF] + words(9, 0)]
 
 def run(seed, pattern, trace):
     rnd = random.Random(seed)
@@ -55,13 +55,15 @@ def run(seed, pattern, trace):
         icap_i, icap_o = Signal(intbv(0)[32:]), Signal(intbv(0)[32:])
         dna_clk, dna_read, dna_shift, dna_dout = Signal(False), Signal(False), Signal(False), Signal(False)
         usr_access = Signal(intbv(0)[32:])
+        macro_skip = Signal(False)
         eth_inst = ethernet_udp(reset_rx, clk_rx, rxd, rx_dv, reset, clk, txd, tx_en, tx_er, mac, ip, udpPort,
                                 udpRequests, udpReplies, goodFrame, badFrame)
         router_inst = axi4s_reply_router(reset, clk, uartRequests, udpRequests, requests, replies, uartReplies, udpReplies, 2048)
         app_inst = application_test_str(reset, clk, requests, replies, mdio_in, mdio_out, mdio_t, mdc, debug0, gpo, gpi,
                                         lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy,
                                         flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso,
-                                        icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, dna_clk, dna_read, dna_shift, dna_dout, usr_access)
+                                        icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, dna_clk, dna_read, dna_shift, dna_dout, usr_access,
+                                        macro_skip)
 
         @always(delay(1000))
         def clkgen():

@@ -56,6 +56,7 @@ def interactive_application_test(conn, udp=None):
     icap_i, icap_o = Signal(intbv(0)[32:]), Signal(intbv(0)[32:])
     dna_clk, dna_read, dna_shift, dna_dout = Signal(False), Signal(False), Signal(False), Signal(False)
     usr_access = Signal(intbv(0x5B2C8A4D)[32:])
+    macro_skip = Signal(False)
     icap_inst = icap_model(icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, {IDCODE: 0x03636093, STAT: 0x401079FC, BOOTSTS: 0x00000001}, [], [])
     dna_inst = dna_model(dna_clk, dna_read, dna_shift, dna_dout, 0x0123456789ABCDE)
     counter = Signal(modbv(0)[8:])
@@ -68,7 +69,8 @@ def interactive_application_test(conn, udp=None):
         i_stdin = tcp_rx(reset, clk, streamIn, conn)
         i_axi4s_last_deescaper = axi4s_last_deescaper(reset, clk, streamIn, streamInDeescaped, frameError, 0xc0, 0x03)
     application_test_str_inst = application_test_str(reset, clk, streamInDeescaped, streamOut, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy, flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso,
-                         icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, dna_clk, dna_read, dna_shift, dna_dout, usr_access)
+                         icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, dna_clk, dna_read, dna_shift, dna_dout, usr_access,
+                         macro_skip)
     if udp:
         i_axi4s_last_escaper = None
         i_stdout = udp_tx(reset, clk, streamOut, udp, peer)
