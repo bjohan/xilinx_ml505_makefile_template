@@ -8,11 +8,12 @@ from component_function_gpio import function_gpio
 from component_function_lcd_display import function_lcd_display
 from component_function_xadc import function_xadc
 from component_function_stream import function_stream
-from component_function_spi_flash import function_spi_flash
+from component_function_flash import function_flash
+from component_axi4s_merge import axi4s_merge
+from component_axi4s_switch import axi4s_switch
 from component_function_config import function_config
 from component_function_macro import function_macro
 from component_axi4s_reply_merge import axi4s_reply_merge
-from component_axi4s_switch import axi4s_switch
 from interface_axi4s import Axi4sInterface
 
 
@@ -97,25 +98,29 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
     i_macro0 = Axi4sInterface(8);
     o_macro0 = Axi4sInterface(8);
 
-    # the start-up macro: the replayer's requests and their replies, the copy to the macro
-    # while it records, the flash function shared with the macro's storage
+    # the start-up macro: the replayer's requests and their replies; the requests pass
+    # through the macro on their way to the chain, so it can record them. The flash
+    # function takes requests from the chain and from the macro (an axi4s_merge); its
+    # replies go to the macro while it says so (toMacro), else to the chain
     i_chain = Axi4sInterface(8);
     o_chain = Axi4sInterface(8);
     merged = Axi4sInterface(8);
-    tap = Axi4sInterface(8);
-    toChain = Signal(True)                  # every frame goes on to the chain
     inject = Axi4sInterface(8);
     inject_replies = Axi4sInterface(8);
     i_flash_storage = Axi4sInterface(8);
     o_flash_storage = Axi4sInterface(8);
     i_flash1 = Axi4sInterface(8);
     o_flash1 = Axi4sInterface(8);
-    recording = Signal(False)
+    toMacro = Signal(False)
+    toChainFlash = Signal(True)
 
     through = Axi4sInterface(8);
  
+    @always_comb
+    def flash_route():
+        toChainFlash.next = not toMacro
+
     reply_merge_inst = axi4s_reply_merge(reset, clk, i, o, inject, inject_replies, merged, o_chain)
-    record_switch_inst = axi4s_switch(reset, clk, merged, i_chain, tap, toChain, recording)
 
     axi4s_address_branch_inst = axi4s_address_branch(reset, clk, i_chain, o_chain, i_debug0, o_debug0, funcaddr, i_debug0_to_debug1, o_debug0_to_debug1)
     debug_core_inst0 = function_debug_core(reset, clk, i_debug0, o_debug0, debug0, 1024)
@@ -139,16 +144,17 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
     stream_inst0 = function_stream(reset, clk, i_stream0, o_stream0)
 
     axi4s_address_branch_inst8 = axi4s_address_branch(reset, clk, o_stream0_to_flash0, i_stream0_to_flash0, i_flash0, o_flash0, funcaddr8, i_flash0_to_config0, o_flash0_to_config0)
-    flash_merge_inst0 = axi4s_reply_merge(reset, clk, i_flash0, o_flash0, i_flash_storage, o_flash_storage, i_flash1, o_flash1)
-    flash_inst0 = function_spi_flash(reset, clk, i_flash1, o_flash1, flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso)
+    flash_merge_inst0 = axi4s_merge(reset, clk, i_flash0, i_flash_storage, i_flash1)
+    flash_inst0 = function_flash(reset, clk, i_flash1, o_flash1, flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso)
+    flash_switch_inst0 = axi4s_switch(reset, clk, o_flash1, o_flash0, o_flash_storage, toChainFlash, toMacro)
 
     axi4s_address_branch_inst9 = axi4s_address_branch(reset, clk, o_flash0_to_config0, i_flash0_to_config0, i_config0, o_config0, funcaddr9, i_config0_to_macro0, o_config0_to_macro0)
     config_inst0 = function_config(reset, clk, i_config0, o_config0, icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o,
                                    dna_clk, dna_read, dna_shift, dna_dout, usr_access)
 
     axi4s_address_branch_inst10 = axi4s_address_branch(reset, clk, o_config0_to_macro0, i_config0_to_macro0, i_macro0, o_macro0, funcaddr10, through, through)
-    macro_inst0 = function_macro(reset, clk, i_macro0, o_macro0, tap, inject, inject_replies, i_flash_storage, o_flash_storage,
-                                 flash_size, macro_skip, recording, [funcaddr10, funcaddr8, funcaddr9, 0xFF])
+    macro_inst0 = function_macro(reset, clk, i_macro0, o_macro0, merged, i_chain, inject, inject_replies, i_flash_storage, o_flash_storage,
+                                 toMacro, flash_size, macro_skip, [funcaddr10, funcaddr8, funcaddr9])
 
     @always_comb
     def comb():
@@ -165,4 +171,4 @@ def application_test_str(reset, clk, i, o, mdio_in, mdio_out_o, mdio_tristate_o,
         #debug0.next=debug0+1
         #debug1.next=debug1+1
 
-    return axi4s_address_branch_inst, debug_core_inst0, axi4s_address_branch_inst2, debug_core_inst1, axi4s_address_branch_inst3, mdio_interface_inst0, axi4s_address_branch_inst4, gpio_inst0, axi4s_address_branch_inst5, lcd_inst0, axi4s_address_branch_inst6, xadc_inst0, axi4s_address_branch_inst7, stream_inst0, axi4s_address_branch_inst8, flash_merge_inst0, flash_inst0, axi4s_address_branch_inst9, config_inst0, axi4s_address_branch_inst10, macro_inst0, reply_merge_inst, record_switch_inst, logic, comb
+    return axi4s_address_branch_inst, debug_core_inst0, axi4s_address_branch_inst2, debug_core_inst1, axi4s_address_branch_inst3, mdio_interface_inst0, axi4s_address_branch_inst4, gpio_inst0, axi4s_address_branch_inst5, lcd_inst0, axi4s_address_branch_inst6, xadc_inst0, axi4s_address_branch_inst7, stream_inst0, axi4s_address_branch_inst8, flash_merge_inst0, flash_inst0, flash_switch_inst0, axi4s_address_branch_inst9, config_inst0, axi4s_address_branch_inst10, macro_inst0, reply_merge_inst, flash_route, logic, comb

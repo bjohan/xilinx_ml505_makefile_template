@@ -33,6 +33,11 @@ test_%.vcd: test_%.py component_%.py $(PYTHON)
 test_axi4s_packet_fifo_%.vcd: test_axi4s_packet_fifo_%.py component_axi4s_packet_fifo.py $(PYTHON)
 	$(PYTHON) $<
 
+# The PC's flash class against the flash function
+test_flash_class.vcd: test_flash_class.py functions/flash.py component_function_flash.py $(PYTHON)
+	$(PYTHON) $<
+	rm -f $(@:.vcd=.*.*.vcd)
+
 # Any block can contain any other, so all are regenerated when one changes
 %.vhd: generate_vhdl_%.py $(COMPONENTS) interface_axi4s.py functions/function_ids.py $(PYTHON)
 	$(PYTHON) $<

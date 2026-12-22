@@ -1,16 +1,17 @@
 import queue
 import struct
+import time
 from functions.function_ids import functionId
 
 class Macro:
-    """The start-up macro (function_macro): records the requests the PC sends to the other
-    functions into the SPI flash and replays them at boot, unless the C button is held.
+    """The start-up macro (function_macro): records the requests that enter the board's
+    function chain into the SPI flash and replays them at boot, unless the C button is held.
     Requests to the macro itself, to the flash and to the configuration port are not
-    recorded. The recording is in one 64 KB sector: a header (marker, length of the stream),
-    then from byte 256 the frames as a stream, escaped as on the UART."""
-    START, STOP, STATUS, ERASE, REPLAY = 1, 2, 3, 4, 5
-    FLAGS = ["recording", "replaying", "full", "stored", "bad", "noflash"]
-    MARKER = 0x4D414332
+    recorded. The recording starts at base: the frames escaped as on the UART, up to a
+    frame that starts with FF (the erased flash after them). The macro only records and
+    replays; erasing is done through the flash function (see macro_tool.py)."""
+    RECORD, STOP, STATUS = 1, 2, 0
+    FLAGS = ["recording", "replaying"]
     ESC, END = 0xC0, 0x03
     SECTOR = 0x10000
 
@@ -19,7 +20,7 @@ class Macro:
         self.addr = addr
         self.writer = writer
         self.base = None
-        self.timeout = 5                # start erases a sector first, which takes up to 3 s
+        self.timeout = 2
 
     def setup(self, frame):
         (fid, self.base) = struct.unpack("<II", frame[0:8])
@@ -31,66 +32,59 @@ class Macro:
         self.q.put(frame)
 
     def command(self, cmd):
+        """Sends cmd and returns the status: bytes recorded, and the flags."""
         with self.q.mutex:
             self.q.queue.clear()
-        self.writer.writeFrame(self.addr + bytes([cmd]))
+        self.writer.writeFrame(self.addr + struct.pack("<I", cmd))
         try:
-            return self.q.get(timeout=self.timeout)
+            reply = self.q.get(timeout=self.timeout)
         except queue.Empty:
             raise TimeoutError("start-up macro at address %s: no answer to command %d" % (self.addr.hex(), cmd))
+        if len(reply) != 8:
+            raise RuntimeError("start-up macro: reply %s, expected 8 bytes" % reply.hex())
+        (n, flags) = struct.unpack("<II", reply)
+        s = {name: bool(flags >> k & 1) for k, name in enumerate(self.FLAGS)}
+        s['bytes'] = n
+        return s
 
-    def do(self, cmd):
-        reply = self.command(cmd)
-        if reply != b'\x00':
-            raise RuntimeError("start-up macro: command %d refused (%s)" % (cmd, ", ".join(self.describe(self.status()))))
+    def record(self):
+        """Records from now on; erase first."""
+        return self.command(self.RECORD)
 
-    def start(self):
-        """Erases the sector and records from now on."""
-        self.do(self.START)
-
-    def stop(self):
-        """Stops recording and writes the header, so the recording is replayed at boot."""
-        self.do(self.STOP)
-
-    def erase(self):
-        self.do(self.ERASE)
-
-    def replay(self):
-        """Replays the recording now. Send nothing else until it is done: a reply then may
-        go to the replay."""
-        self.do(self.REPLAY)
+    def stop(self, timeout=5):
+        """Stops recording and waits until the last frame is written."""
+        s, t0 = self.command(self.STOP), time.time()
+        while s['recording']:
+            if time.time() - t0 > timeout:
+                raise TimeoutError("start-up macro still writing %g s after stop" % timeout)
+            time.sleep(0.01)
+            s = self.status()
+        return s
 
     def status(self):
-        reply = self.command(self.STATUS)
-        if len(reply) != 10:
-            raise RuntimeError("start-up macro: status %s, expected 10 bytes" % reply.hex())
-        (_, flags, n, frames, timeouts) = struct.unpack("<BBIHH", reply)
-        s = {name: bool(flags >> k & 1) for k, name in enumerate(self.FLAGS)}
-        s.update(bytes=n, frames=frames, timeouts=timeouts)
-        return s
+        return self.command(self.STATUS)
 
     @staticmethod
     def describe(s):
-        return [name for name in Macro.FLAGS if s[name]] + ["%d bytes" % s['bytes'], "%d frames" % s['frames'],
-                                                             "%d timeouts" % s['timeouts']]
+        return ", ".join([name for name in Macro.FLAGS if s[name]] + ["%d bytes" % s['bytes']])
 
     @classmethod
-    def parse(cls, sector):
-        """The frames of a recording read from the flash, or an error message."""
-        (marker, n) = struct.unpack(">II", sector[0:8])
-        if marker != cls.MARKER:
-            return "no recording (marker %08X)" % marker
-        if 256 + n > len(sector):
-            return "bad recording: %d bytes, more than the sector holds" % n
+    def parse(cls, data):
+        """The frames of a recording read from the flash, as the macro replays them; None
+        when data ends inside or right after a frame (read more); or an error message."""
         from functions.interface import DeEscaper        # interface imports this module
         d = DeEscaper(cls.ESC, cls.END)
-        d.addData(sector[256:256 + n])
+        d.addData(data)
         frames = []
         while True:
-            f = d.getFrame()
+            if not d.data:
+                return None
+            if d.data[0] == 0xFF:
+                return frames
+            try:
+                f = d.getFrame()
+            except ValueError as e:
+                return "bad recording after %d frames: %s" % (len(frames), e)
             if f is None:
-                break
+                return None
             frames.append(f)
-        if d.data:
-            return "bad recording: %d bytes after the last whole frame" % len(d.data)
-        return frames

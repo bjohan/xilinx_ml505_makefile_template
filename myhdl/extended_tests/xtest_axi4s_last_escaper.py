@@ -4,8 +4,7 @@ from component_axi4s_last_escaper import axi4s_last_escaper
 from functions.interface import Escaper
 
 # Each frame is escaped as the PC expects (functions/interface.py): esc is doubled
-# and esc end goes before the last byte. The output is a byte stream for the serial
-# port, so its last is not checked.
+# and esc end goes before the last byte, which has last set.
 ESC, END = 0xC0, 0x03
 
 def frames_with_codes(rnd, n):
@@ -18,7 +17,7 @@ def run(seed, pattern, trace):
     expected = [list(Escaper(ESC, END).generateEscapedrame(f)) for f in frames]
     xtb.run_stream("axi4s_last_escaper", axi4s_last_escaper,
                    lambda reset, clk, i, o: (reset, clk, i, o, ESC, END),
-                   frames, expected, pattern, seed, width=8, flat_out=True, bubbles_per_frame=PER_FRAME, trace=trace)
+                   frames, expected, pattern, seed, width=8, bubbles_per_frame=PER_FRAME, trace=trace)
 
 PER_FRAME = 1           # idle output cycles allowed per frame at full speed (it has 1)
 if __name__ == "__main__":

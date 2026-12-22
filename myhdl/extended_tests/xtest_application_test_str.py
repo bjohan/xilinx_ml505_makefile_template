@@ -9,11 +9,11 @@ from simutil_icap import icap_model, dna_model, IDCODE, swap
 
 # The whole application as the PC sees it (functions/interface.py). Debug cores sit
 # at addresses 1 and 3, the MDIO interface at 5, the GPIO at 7, the LCD display at 9,
-# the XADC at B, the stream at D, the SPI flash at F, the configuration port at 11, the
+# the XADC at B, the stream at D, the flash at F, the configuration port at 11, the
 # start-up macro at 13 (the flash is empty, so nothing is replayed). The PC sends a broadcast [FF], MDIO commands to
 # [5, ...], GPIO requests to [7, ...], text to [9, ...], a register read to [B, ...] (the
-# DRP is not connected, so it times out), a status request to [D, ...], a flash ID read to
-# [F, ...], an IDCODE read to [11, ...], a status request to [13] and a frame to an unknown address. Every function answers the
+# DRP is not connected, so it times out), a status request to [D, ...], a raw flash ID read
+# to [F, ...], an IDCODE read to [11, ...], a status request to [13] and a frame to an unknown address. Every function answers the
 # broadcast with [address, FF, function id] (the debug cores, the GPIO and the display
 # also with their sizes), commands are answered as [address, FF, answer], and the
 # broadcast and the unknown frame come back unchanged.
@@ -78,14 +78,14 @@ def run(seed, pattern, trace):
     xadc = [[0x0B, 0xFF, 5], [0x0B, 0xFF] + list(struct.pack("<I", reg | 0x100))]
     inputs.append([0x0D] + list(struct.pack("<III", 2, 0, 0)))
     stream = [[0x0D, 0xFF, 6], [0x0D, 0xFF] + [0] * 12]
-    inputs.append([0x0F, 3, 0, 0x9F])
-    flash = [[0x0F, 0xFF, 7], [0x0F, 0xFF] + list(struct.pack("<II", 7, FLASH_SIZE)), [0x0F, 0xFF, 0] + ID]
+    inputs.append([0x0F] + list(struct.pack("<BIH", 0, 0, 3)) + [0x9F])
+    flash = [[0x0F, 0xFF, 10], [0x0F, 0xFF] + list(struct.pack("<II", 10, FLASH_SIZE)), [0x0F, 0xFF, 0] + ID]
     idread = [0xFFFFFFFF, 0xAA995566, 0x20000000, 0x28018001, 0x20000000, 0x20000000]
     inputs.append([0x11, 1, 0] + [b for w in idread for b in struct.pack("<I", swap(w))])
     config = [[0x11, 0xFF, 8], [0x11, 0xFF] + list(struct.pack("<IIII", 8, USR, DNA & 0xFFFFFFFF, DNA >> 32)),
               [0x11, 0xFF, 0] + list(struct.pack("<I", swap(0x03636093)))]
-    inputs.append([0x13, 3])
-    macro = [[0x13, 0xFF, 9], [0x13, 0xFF] + list(struct.pack("<II", 9, 0x0F00000)), [0x13, 0xFF] + [0] * 10]
+    inputs.append([0x13, 0, 0, 0, 0])
+    macro = [[0x13, 0xFF, 9], [0x13, 0xFF] + list(struct.pack("<II", 9, 0x0F00000)), [0x13, 0xFF] + [0] * 8]
     inputs.append([0x15, 0x42, 0x43])
     debug0 = [[1, 0xFF, 1], [1, 0xFF] + list(struct.pack("<III", 1, 16, 1024)) + [0, 0]]
     debug1 = [[3, 0xFF, 1], [3, 0xFF] + list(struct.pack("<III", 1, 4, 4096)) + [0]]

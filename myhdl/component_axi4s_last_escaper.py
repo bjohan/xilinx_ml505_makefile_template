@@ -92,4 +92,11 @@ def axi4s_last_escaper(reset, clk,
                 
             
         
-    return logic, out_reg, bypass_transfer
+    if not hasattr(o, 'last'):
+        return logic, out_reg, bypass_transfer      # a byte stream (the serial port)
+
+    @always_comb
+    def mark_last():
+        o.last.next = state == t_State.S_TRANSFER_LAST  # the frame's last byte
+
+    return logic, out_reg, bypass_transfer, mark_last

@@ -11,12 +11,13 @@ t_State = enum('S_INIT', 'S_IDLE', 'S_COUNT', 'S_WRITE', 'S_HEADER', 'S_READ', '
 # transactions. After reset, sck makes 4 cycles with cs_n high (UG470: the first edges
 # through STARTUPE2 are lost).
 # Broadcast reply: the function id, then the id and size, 32 bits each. size is the
-# flash size in bytes; 0 when no flash is connected.
+# flash size in bytes; 0 when no flash is connected. fid: the function id (function_flash
+# uses this as its SPI engine).
 @block
-def function_spi_flash(reset, clk, i, o, size, sck, cs_n, mosi, miso, csHigh=16):
+def function_spi_flash(reset, clk, i, o, size, sck, cs_n, mosi, miso, csHigh=16, fid=functionId['spi_flash']):
     if len(i.data) != 8:
         raise ValueError("function_spi_flash: the bus must be 8 bits wide, got %d" % len(i.data))
-    myFunctionId = Signal(intbv(functionId['spi_flash'])[32:])
+    myFunctionId = Signal(intbv(fid)[32:])
     state = Signal(t_State.S_INIT)
     info = Signal(intbv(0)[64:])                    # broadcast reply: id, size, lowest byte first
     readCount = Signal(intbv(0)[16:])
