@@ -1,7 +1,6 @@
 import sys
 import time
 from functions.udp import UdpFunctionInterface
-from functions.spi_flash import SpiFlash
 from functions.flash import Flash
 
 USAGE = """Reads and writes the board's SPI flash over UDP. Addresses and sizes may be hex (0x...).
@@ -54,9 +53,9 @@ host, cmd, args = argv[0], argv[1], argv[2:]
 iface = UdpFunctionInterface(host, timeout=max(2, timeout))
 ok, flashes = True, []
 try:
-    flashes = [f for f in iface.frameMapper.functionMap.values() if isinstance(f, (Flash, SpiFlash))]
+    flashes = [f for f in iface.frameMapper.functionMap.values() if isinstance(f, Flash)]
     if not flashes:
-        sys.exit("%s has no SPI flash function" % host)
+        sys.exit("%s has no flash function" % host)
     flash = flashes[0]
     flash.timeout = timeout
     if not flash.size:

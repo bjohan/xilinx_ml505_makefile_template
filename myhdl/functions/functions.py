@@ -5,7 +5,6 @@ import functions.gpio
 import functions.lcd_display
 import functions.xadc
 import functions.stream
-import functions.spi_flash
 import functions.flash
 import functions.config
 import functions.macro
@@ -17,7 +16,6 @@ functionMap = {
                 functionId['lcd_display']:functions.lcd_display.LcdDisplay,
                 functionId['xadc']:functions.xadc.Xadc,
                 functionId['stream']:functions.stream.Stream,
-                functionId['spi_flash']:functions.spi_flash.SpiFlash,
                 functionId['flash']:functions.flash.Flash,
                 functionId['config']:functions.config.Config,
                 functionId['macro']:functions.macro.Macro,
