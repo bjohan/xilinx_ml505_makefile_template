@@ -73,7 +73,7 @@ define ML505_BITGEN_OPTS
 -g SelectMAPAbort:Enable
 -g BPI_page_size:1
 -g OverTempPowerDown:Disable
--g USR_ACCESS:None
+-g USR_ACCESS:Timestamp
 -g JTAG_SysMon:Enable
 -g DCIUpdateMode:AsRequired
 -g StartUpClk:CClk
@@ -101,10 +101,12 @@ build/ac701/%: MAP_FAMILY_OPTS =
 build/ac701/%: BITGEN_OPTS = $(AC701_BITGEN_OPTS)
 
 # Boots from the SPI flash 4 bits wide at 45 MHz: the 90 MHz oscillator on EMCCLK
-# (UG952) divided by 2; 90 MHz is too fast. Compressed, about 3.8 MB instead of 9.7 MB
+# (UG952) divided by 2; 90 MHz is too fast. Compressed, about 3.8 MB instead of 9.7 MB.
+# USR_ACCESS holds the build time.
 define AC701_BITGEN_OPTS
 -w
 -g UnusedPin:PullDown
+-g USR_ACCESS:Timestamp
 -g SPI_buswidth:4
 -g ExtMasterCclk_en:div-2
 -g Compress

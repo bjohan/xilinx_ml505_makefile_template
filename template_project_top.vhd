@@ -20,6 +20,8 @@
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use ieee.numeric_std.all;
+library unisim;
+use unisim.vcomponents.all;
 use work.all;
 
 -- Uncomment the following library declaration if using
@@ -121,6 +123,9 @@ architecture Behavioral of template_project_top is
     signal gpi : unsigned(12 downto 0);
     signal drp_do : unsigned(15 downto 0);
     signal drp_rdy : std_logic;
+    signal icap_clk, icap_cs_n, icap_rdwr_n, dna_clk, dna_read, dna_shift, dna_dout : std_logic;
+    signal icap_i, icap_o, usr_access : unsigned(31 downto 0);
+    signal icap_o_slv, usr_access_slv : std_logic_vector(31 downto 0);
 
     signal cdc_in : std_logic_vector(11 downto 0);
     signal cdc_out : std_logic_vector(11 downto 0);
@@ -262,8 +267,32 @@ begin
             flash_sck => open,
             flash_cs_n => open,
             flash_mosi => open,
-            flash_miso => '0'
+            flash_miso => '0',
+
+            -- configuration port and USR_ACCESS (the build time); not tried on the board yet.
+            -- The Virtex-5 has no DNA_PORT, so the DNA reads 0
+            icap_clk => icap_clk,
+            icap_cs_n => icap_cs_n,
+            icap_rdwr_n => icap_rdwr_n,
+            icap_i => icap_i,
+            icap_o => icap_o,
+            dna_clk => dna_clk,
+            dna_read => dna_read,
+            dna_shift => dna_shift,
+            dna_dout => dna_dout,
+            usr_access => usr_access
         );
+
+    i_icap : ICAP_VIRTEX5
+    generic map (ICAP_WIDTH => "X32")
+    port map (clk => icap_clk, ce => icap_cs_n, write => icap_rdwr_n, i => std_logic_vector(icap_i), o => icap_o_slv, busy => open);
+    icap_o <= unsigned(icap_o_slv);
+
+    dna_dout <= '0';
+
+    i_usr_access : USR_ACCESS_VIRTEX5
+    port map (cfgclk => open, data => usr_access_slv, datavalid => open);
+    usr_access <= unsigned(usr_access_slv);
 
     drp_do <= (others => '0');
     drp_rdy <= '0';

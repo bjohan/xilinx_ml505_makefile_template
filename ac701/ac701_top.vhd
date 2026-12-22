@@ -9,6 +9,8 @@
 -- continuously, with calibration, at ADCCLK = 125 MHz / 5 = 25 MHz.
 -- The SPI flash (32 MB) is used one bit wide: D0 out, D1 in, W# and HOLD# high; its
 -- clock is the configuration clock pin, so it goes out through STARTUPE2.
+-- The configuration port (ICAPE2), the DNA and USR_ACCESS (the build time) are read by the
+-- function at address 11.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -75,6 +77,9 @@ architecture rtl of ac701_top is
     signal drp_do_slv : std_logic_vector(15 downto 0);
     signal drp_en, drp_we, drp_rdy : std_logic;
     signal flash_sck : std_logic;
+    signal icap_clk, icap_cs_n, icap_rdwr_n, dna_clk, dna_read, dna_shift, dna_dout : std_logic;
+    signal icap_i, icap_o, usr_access : unsigned(31 downto 0);
+    signal icap_o_slv, usr_access_slv : std_logic_vector(31 downto 0);
 
     -- Fields are sent lowest byte first, so addresses are stored byte-reversed
     function reverse_bytes(a : unsigned) return unsigned is
@@ -128,6 +133,8 @@ begin
               drp_addr => drp_addr, drp_di => drp_di, drp_do => drp_do, drp_en => drp_en, drp_we => drp_we, drp_rdy => drp_rdy,
               flash_size => to_unsigned(32 * 1024 * 1024, 32), flash_sck => flash_sck, flash_cs_n => flash_cs_n,
               flash_mosi => flash_d0, flash_miso => flash_d1,
+              icap_clk => icap_clk, icap_cs_n => icap_cs_n, icap_rdwr_n => icap_rdwr_n, icap_i => icap_i, icap_o => icap_o,
+              dna_clk => dna_clk, dna_read => dna_read, dna_shift => dna_shift, dna_dout => dna_dout, usr_access => usr_access,
               i_data => request_data, i_valid => request_valid, i_ready => request_ready, i_last => request_last,
               o_data => reply_data, o_valid => reply_valid, o_ready => reply_ready, o_last => reply_last);
 
@@ -201,6 +208,19 @@ begin
               usrcclko => flash_sck, usrcclkts => '0', usrdoneo => '1', usrdonets => '1');
     flash_d2 <= '1';
     flash_d3 <= '1';
+
+    i_icap : ICAPE2
+    generic map (ICAP_WIDTH => "X32")
+    port map (clk => icap_clk, csib => icap_cs_n, rdwrb => icap_rdwr_n, i => std_logic_vector(icap_i), o => icap_o_slv);
+    icap_o <= unsigned(icap_o_slv);
+
+    i_dna : DNA_PORT
+    port map (clk => dna_clk, din => '0', read => dna_read, shift => dna_shift, dout => dna_dout);
+
+    i_usr_access : USR_ACCESSE2
+    port map (cfgclk => open, data => usr_access_slv, datavalid => open);
+    usr_access <= unsigned(usr_access_slv);
+
     gpi <= unsigned(button) & "0000" & unsigned(dip_sw);
     debug0 <= "000" & gpi;
 end rtl;

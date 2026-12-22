@@ -6,6 +6,7 @@ import functions.lcd_display
 import functions.xadc
 import functions.stream
 import functions.spi_flash
+import functions.config
 functionName = {v: k for k, v in functionId.items()}
 functionMap = {
                 functionId['debug_core']:functions.debug_core.DebugCore,
@@ -15,4 +16,5 @@ functionMap = {
                 functionId['xadc']:functions.xadc.Xadc,
                 functionId['stream']:functions.stream.Stream,
                 functionId['spi_flash']:functions.spi_flash.SpiFlash,
+                functionId['config']:functions.config.Config,
 }

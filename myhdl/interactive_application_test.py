@@ -7,6 +7,7 @@ from simutil_component_tcp_rx import tcp_rx
 from simutil_component_tcp_tx import tcp_tx
 from simutil_component_udp import udp_rx, udp_tx
 from simutil_spi_flash import spi_flash_model
+from simutil_icap import icap_model, dna_model, IDCODE, STAT, BOOTSTS
 from tcp import TcpServer
 import socket, sys
 
@@ -16,7 +17,8 @@ import socket, sys
 # localhost:4660 instead, one per datagram, as over Ethernet. Either way it stops after
 # 1000000 clocks.
 # There is no PHY model: mdio_in is tied high, so MDIO reads give FFFF. The SPI flash is
-# a model of 32 MB, empty at the start.
+# a model of 32 MB, empty at the start. The configuration port is a model of an XC7A200T
+# that booted from SPI flash.
 FLASH_SIZE = 1 << 25
 
 @block
@@ -50,6 +52,12 @@ def interactive_application_test(conn, udp=None):
     flash_size = Signal(intbv(FLASH_SIZE)[32:])
     flash_sck, flash_cs_n, flash_mosi, flash_miso = Signal(False), Signal(True), Signal(False), Signal(False)
     flash_inst = spi_flash_model(clk, flash_sck, flash_cs_n, flash_mosi, flash_miso, {}, FLASH_SIZE, [], [])
+    icap_clk, icap_cs_n, icap_rdwr_n = Signal(False), Signal(True), Signal(False)
+    icap_i, icap_o = Signal(intbv(0)[32:]), Signal(intbv(0)[32:])
+    dna_clk, dna_read, dna_shift, dna_dout = Signal(False), Signal(False), Signal(False), Signal(False)
+    usr_access = Signal(intbv(0x5B2C8A4D)[32:])
+    icap_inst = icap_model(icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, {IDCODE: 0x03636093, STAT: 0x401079FC, BOOTSTS: 0x00000001}, [], [])
+    dna_inst = dna_model(dna_clk, dna_read, dna_shift, dna_dout, 0x0123456789ABCDE)
     counter = Signal(modbv(0)[8:])
 
     if udp:
@@ -59,7 +67,8 @@ def interactive_application_test(conn, udp=None):
     else:
         i_stdin = tcp_rx(reset, clk, streamIn, conn)
         i_axi4s_last_deescaper = axi4s_last_deescaper(reset, clk, streamIn, streamInDeescaped, frameError, 0xc0, 0x03)
-    application_test_str_inst = application_test_str(reset, clk, streamInDeescaped, streamOut, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy, flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso)
+    application_test_str_inst = application_test_str(reset, clk, streamInDeescaped, streamOut, mdio_in, mdio_out, mdio_tristate, mdio_clk, debug0, gpo, gpi, lcd_data, lcd_e, lcd_rs, drp_addr, drp_di, drp_do, drp_en, drp_we, drp_rdy, flash_size, flash_sck, flash_cs_n, flash_mosi, flash_miso,
+                         icap_clk, icap_cs_n, icap_rdwr_n, icap_i, icap_o, dna_clk, dna_read, dna_shift, dna_dout, usr_access)
     if udp:
         i_axi4s_last_escaper = None
         i_stdout = udp_tx(reset, clk, streamOut, udp, peer)
@@ -96,7 +105,7 @@ def interactive_application_test(conn, udp=None):
         reset.next = 0
 
     return [g for g in (clkgen, gen_reset, monitor, count, gpio_wiring, i_stdin, i_axi4s_last_deescaper,
-                        application_test_str_inst, i_axi4s_last_escaper, i_stdout, flash_inst) if g is not None]
+                        application_test_str_inst, i_axi4s_last_escaper, i_stdout, flash_inst, icap_inst, dna_inst) if g is not None]
 
 if sys.argv[1:] == ['udp']:
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
