@@ -1,6 +1,6 @@
 import sys
 import time
-from functions.udp import UdpFunctionInterface
+from functions.udp import UdpFunctionInterface, UdpLink
 from functions.config import Config, describeStat, describeBoot
 
 USAGE = """The board's FPGA over UDP: what it is and how it started, and restarting it.
@@ -8,6 +8,23 @@ USAGE = """The board's FPGA over UDP: what it is and how it started, and restart
   fpga_tool.py host info
   fpga_tool.py host reboot [address]     restarts from the image at address in the flash
                                          (default 0), then shows info again"""
+
+def restarted(host, seconds=5):
+    """True when the board stops answering broadcasts, as it does while it restarts:
+    two probes in a row with no reply, 50 ms each. False if it answers for seconds."""
+    link = UdpLink(host, 4660)
+    link.sock.settimeout(0.05)
+    misses, end = 0, time.time() + seconds
+    try:
+        while misses < 2 and time.time() < end:
+            link.writeFrame([0xFF])
+            answered = False
+            while link.readFrame() is not None:
+                answered = True
+            misses = 0 if answered else misses + 1
+    finally:
+        link.sock.close()
+    return misses == 2
 
 def connect(host, timeout):
     iface = UdpFunctionInterface(host, timeout=max(2, timeout))
@@ -42,6 +59,8 @@ try:
         port.reboot(address)
         iface.stop()
         print("Restarting from %X" % address)
+        if not restarted(host):
+            sys.exit("%s still answers 5 s after the restart request: it did not restart" % host)
         for _ in range(30):
             time.sleep(1)
             try:
